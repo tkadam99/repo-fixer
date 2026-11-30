@@ -15,7 +15,7 @@ export interface ToolCall {
   name: string;
   /** Parsed arguments. This is an empty object if JSON parsing failed. */
   arguments: Record<string, unknown>;
-  /** Set when the provider's arguments string was not valid JSON. */
+  /** Set when the provider's arguments string cannot be parsed as a JSON object. */
   parseError?: string;
   /** Original provider arguments string, kept only when parseError is set. */
   rawArguments?: string;
@@ -40,12 +40,15 @@ export interface CompleteResponse {
     inputTokens: number;
     outputTokens: number;
   };
+  /** Fetch and response parsing time for the successful attempt. */
   latencyMs: number;
+  /** Client time including queueing and retries. */
+  totalMs: number;
   cached: boolean;
 }
 
 export interface LlmProvider {
   complete(
     req: CompleteRequest,
-  ): Promise<Omit<CompleteResponse, "cached" | "latencyMs">>;
+  ): Promise<Omit<CompleteResponse, "cached" | "totalMs">>;
 }

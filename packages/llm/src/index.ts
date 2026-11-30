@@ -8,3 +8,5 @@ export type {
   ToolCall,
   ToolDef,
 } from "./types.js";
+export { createClient } from "./client.js";
+export type { ClientConfig, LlmClient } from "./client.js";
