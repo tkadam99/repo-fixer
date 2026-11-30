@@ -1,0 +1,13 @@
+diff --git a/src/loader.py b/src/loader.py
+index edb74b5..b31bfe1 100644
+--- a/src/loader.py
++++ b/src/loader.py
+@@ -6,7 +6,7 @@ from .validate import validate
+ 
+ 
+ def _lookup(raw: Mapping[str, object], key: str):
+-    return raw.get(key) or DEFAULTS[key]
++    return raw.get(key, DEFAULTS[key])
+ 
+ 
+ def load_config(raw: Mapping[str, object]) -> Config:

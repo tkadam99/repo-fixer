@@ -1,0 +1,10 @@
+{
+  "id": "py-002-config-defaults",
+  "language": "python",
+  "category": "falsy-default",
+  "difficulty": "medium",
+  "split": "dev",
+  "testCommand": ["pytest", "-q"],
+  "targetTest": "tests/test_config.py::test_zero_retries_is_kept",
+  "restorePaths": ["tests"]
+}
