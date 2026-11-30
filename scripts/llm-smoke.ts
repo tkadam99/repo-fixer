@@ -1,3 +1,6 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createClient, LlmError } from "@repo-fixer/llm";
 import type { LlmClient, Message, ToolDef } from "@repo-fixer/llm";
 
@@ -5,6 +8,7 @@ const startedAt = performance.now();
 let calls = 0;
 let passed = 0;
 let client: LlmClient | undefined;
+let cacheDir: string | undefined;
 
 const privateValues = [process.env.LLM_API_KEY, process.env.LLM_MODEL]
   .map((value) => value?.trim())
@@ -73,14 +77,20 @@ const timeQuestion: Message = {
   content: "What time is it? Use the tool.",
 };
 
-await check(1, "plain text", async () => {
-  client = createClient();
-  const { text, finishReason, usage, latencyMs, totalMs } = await complete(
-    client,
-    {
-      messages: [{ role: "user", content: "Say hello in five words." }],
+await check(1, "plain text and cache", async () => {
+  cacheDir = await mkdtemp(join(tmpdir(), "repo-fixer-llm-smoke-"));
+  client = createClient({
+    env: {
+      ...process.env,
+      LLM_CACHE_DIR: cacheDir,
+      LLM_CACHE_MODE: "readwrite",
     },
-  );
+  });
+  const request = {
+    messages: [{ role: "user" as const, content: "Say hello in five words." }],
+  };
+  const { text, finishReason, usage, latencyMs, totalMs, cached } =
+    await complete(client, request);
   print(
     JSON.stringify({
       text,
@@ -88,9 +98,23 @@ await check(1, "plain text", async () => {
       usage,
       latencyMs: Math.round(latencyMs),
       totalMs: Math.round(totalMs),
+      cached,
     }),
   );
   requireText(text);
+  const replay = await complete(client, request);
+  print(
+    JSON.stringify({
+      cached: replay.cached,
+      latencyMs: Math.round(replay.latencyMs),
+      totalMs: Math.round(replay.totalMs),
+    }),
+  );
+  if (cached || !replay.cached || replay.text !== text) {
+    throw new Error(
+      "Expected a cache miss followed by a hit for the same prompt",
+    );
+  }
 });
 
 const exchange = await check(2, "tool call", async () => {
@@ -150,7 +174,11 @@ if (exchange) {
 
 await check(4, "error path", async () => {
   const invalidModelClient = createClient({
-    env: { ...process.env, LLM_MODEL: "model-that-does-not-exist" },
+    env: {
+      ...process.env,
+      LLM_MODEL: "model-that-does-not-exist",
+      LLM_CACHE_MODE: "off",
+    },
   });
   try {
     await complete(invalidModelClient, {
@@ -164,7 +192,8 @@ await check(4, "error path", async () => {
   throw new Error("Expected a non-retryable LlmError for the invalid model");
 });
 
+if (cacheDir) await rm(cacheDir, { recursive: true, force: true });
 print(
-  `Model calls: ${calls}. Total wall time: ${Math.round(performance.now() - startedAt)} ms.`,
+  `Client calls: ${calls}. Total wall time: ${Math.round(performance.now() - startedAt)} ms.`,
 );
 process.exitCode = passed === 4 ? 0 : 1;

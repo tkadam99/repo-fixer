@@ -1,12 +1,18 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { createClient, LlmError } from "../src/index.js";
 import type { Message } from "../src/index.js";
+import { useTemporaryWorkingDirectory } from "./temporary-working-directory.js";
 
 const key = "test-key-do-not-expose";
+const cacheDirectory = useTemporaryWorkingDirectory();
 const env = {
+  LLM_CACHE_MODE: "off",
   LLM_PROVIDER: "openai",
   LLM_API_KEY: key,
   LLM_MODEL: "test-model",
+  get LLM_CACHE_DIR() {
+    return cacheDirectory();
+  },
 };
 
 function successResponse() {
@@ -186,7 +192,12 @@ test.each(["localhost", "127.0.0.1"])(
     vi.stubGlobal("fetch", fetch);
     const base = `http://${host}:8080/v1`;
     const client = createClient({
-      env: { LLM_BASE_URL: base, LLM_MODEL: "local-model" },
+      env: {
+        ...env,
+        LLM_API_KEY: undefined,
+        LLM_BASE_URL: base,
+        LLM_MODEL: "local-model",
+      },
     });
 
     await client.complete({ messages: [] });
@@ -214,7 +225,13 @@ test.each([
 
 test("requires a key on remote HTTPS and rejects unknown providers", () => {
   expect(() =>
-    createClient({ env: { LLM_BASE_URL: "https://provider.example" } }),
+    createClient({
+      env: {
+        ...env,
+        LLM_API_KEY: undefined,
+        LLM_BASE_URL: "https://provider.example",
+      },
+    }),
   ).toThrow("Set LLM_API_KEY");
   expect(() =>
     createClient({ env: { ...env, LLM_PROVIDER: "other" } }),

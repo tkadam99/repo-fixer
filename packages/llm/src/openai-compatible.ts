@@ -177,7 +177,7 @@ async function httpError(
   );
 }
 
-function readBaseUrl(value: string | undefined) {
+export function readBaseUrl(value: string | undefined) {
   const invalidBaseUrl = () =>
     new LlmError(
       "LLM_BASE_URL must be an HTTPS base URL or use HTTP with localhost or 127.0.0.1. Omit credentials, query parameters, and fragments.",

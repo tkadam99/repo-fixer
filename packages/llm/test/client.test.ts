@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { createClient, LlmError } from "../src/index.js";
 import { fakeProvider } from "./fake-provider.js";
+import { useTemporaryWorkingDirectory } from "./temporary-working-directory.js";
 
 const result = {
   text: "ok",
@@ -9,7 +10,14 @@ const result = {
   finishReason: "stop" as const,
   latencyMs: 15,
 };
-const env = { LLM_MODEL: "test-model" };
+const cacheDirectory = useTemporaryWorkingDirectory();
+const env = {
+  LLM_MODEL: "test-model",
+  LLM_CACHE_MODE: "off",
+  get LLM_CACHE_DIR() {
+    return cacheDirectory();
+  },
+};
 
 afterEach(() => {
   vi.restoreAllMocks();

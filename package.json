@@ -13,6 +13,7 @@
   "scripts": {
     "build": "npm run build --workspaces --if-present",
     "test": "vitest run",
+    "typecheck": "tsc -p packages/core/test/tsconfig.json && tsc -p packages/harness/test/tsconfig.json && tsc -p packages/llm/test/tsconfig.json && tsc -p scripts/tsconfig.json --noEmit",
     "lint": "eslint .",
     "format": "prettier --write .",
     "sandbox:build": "docker build -t repo-fixer-python -f docker/sandbox-python.Dockerfile docker && docker build -t repo-fixer-node -f docker/sandbox-node.Dockerfile docker",
