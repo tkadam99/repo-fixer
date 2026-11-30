@@ -1,0 +1,10 @@
+{
+  "id": "py-001-pagination",
+  "language": "python",
+  "category": "off-by-one",
+  "difficulty": "easy",
+  "split": "dev",
+  "testCommand": ["pytest", "-q"],
+  "targetTest": "tests/test_pagination.py::test_partial_last_page",
+  "restorePaths": ["tests"]
+}
