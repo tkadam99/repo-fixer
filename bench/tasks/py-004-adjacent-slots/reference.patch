@@ -1,0 +1,13 @@
+diff --git a/src/slots.py b/src/slots.py
+index 4080bff..c638765 100644
+--- a/src/slots.py
++++ b/src/slots.py
+@@ -16,7 +16,7 @@ class Slot:
+ 
+ 
+ def overlaps(a: Slot, b: Slot) -> bool:
+-    return a.start <= b.end and b.start <= a.end
++    return a.start < b.end and b.start < a.end
+ 
+ 
+ def contains(outer: Slot, inner: Slot) -> bool:

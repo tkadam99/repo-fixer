@@ -1,0 +1,10 @@
+{
+  "id": "py-004-adjacent-slots",
+  "language": "python",
+  "category": "boundary-condition",
+  "difficulty": "medium",
+  "split": "heldout",
+  "testCommand": ["pytest", "-q"],
+  "targetTest": "tests/test_scheduler.py::test_back_to_back_booking_is_allowed",
+  "restorePaths": ["tests"]
+}
