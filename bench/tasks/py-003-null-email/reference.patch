@@ -1,0 +1,11 @@
+diff --git a/src/text.py b/src/text.py
+index 101c9dd..886d516 100644
+--- a/src/text.py
++++ b/src/text.py
+@@ -1,5 +1,5 @@
+ def clean_text(value: str | None) -> str:
+-    return " ".join(value.split())
++    return "" if value is None else " ".join(value.split())
+ 
+ 
+ def title_case(value: str) -> str:

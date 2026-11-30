@@ -1,0 +1,10 @@
+{
+  "id": "py-003-null-email",
+  "language": "python",
+  "category": "none-handling",
+  "difficulty": "easy",
+  "split": "dev",
+  "testCommand": ["pytest", "-q"],
+  "targetTest": "tests/test_cleaning.py::test_null_email_is_blank",
+  "restorePaths": ["tests"]
+}
