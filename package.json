@@ -14,10 +14,12 @@
     "build": "npm run build --workspaces --if-present",
     "test": "vitest run",
     "lint": "eslint .",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "sandbox:build": "docker build -t repo-fixer-python -f docker/sandbox-python.Dockerfile docker && docker build -t repo-fixer-node -f docker/sandbox-node.Dockerfile docker"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",
+    "@types/node": "^20.19.43",
     "eslint": "^10.0.0",
     "prettier": "^3.7.4",
     "typescript": "^5.9.3",
