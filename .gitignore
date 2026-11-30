@@ -5,3 +5,5 @@ cache/
 coverage/
 __pycache__/
 .pytest_cache/
+AGENTS.md
+docs/interview-ready.md
