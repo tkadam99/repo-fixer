@@ -1,0 +1,31 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: repo-fixer-db
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    environment:
+      POSTGRES_USER: repo_fixer
+      # This password is for local development only.
+      POSTGRES_PASSWORD: repo_fixer_dev
+      POSTGRES_DB: repo_fixer
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "pg_isready",
+          "-h",
+          "127.0.0.1",
+          "-U",
+          "repo_fixer",
+          "-d",
+          "repo_fixer",
+        ]
+      interval: 2s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  postgres_data:
