@@ -21,6 +21,9 @@ function encodeMessage(message: Message) {
         tool_calls: message.toolCalls?.map((call) => ({
           id: call.id,
           type: "function",
+          ...(call.extraContent !== undefined && {
+            extra_content: call.extraContent,
+          }),
           function: {
             name: call.name,
             arguments: call.rawArguments ?? JSON.stringify(call.arguments),
@@ -36,9 +39,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function invalidResponse() {
+function invalidResponse(reason: string) {
   return new LlmError(
-    "The LLM provider returned an invalid completion response.",
+    `The LLM provider returned an invalid completion response (${reason}).`,
     {
       retryable: false,
     },
@@ -46,28 +49,32 @@ function invalidResponse() {
 }
 
 function decodeToolCall(call: unknown): ToolCall {
-  if (
-    !isRecord(call) ||
-    call.type !== "function" ||
-    typeof call.id !== "string" ||
-    !isRecord(call.function) ||
-    typeof call.function.name !== "string" ||
-    typeof call.function.arguments !== "string"
-  ) {
-    throw invalidResponse();
-  }
+  if (!isRecord(call)) throw invalidResponse("tool_calls[] is not an object");
+  if (call.type !== "function")
+    throw invalidResponse("tool_calls[].type is not function");
+  if (typeof call.id !== "string")
+    throw invalidResponse("tool_calls[].id missing");
+  if (!isRecord(call.function))
+    throw invalidResponse("tool_calls[].function missing");
+  if (typeof call.function.name !== "string")
+    throw invalidResponse("tool_calls[].function.name missing");
+  if (typeof call.function.arguments !== "string")
+    throw invalidResponse("tool_calls[].function.arguments is not a string");
 
-  const { id } = call;
   const { name, arguments: rawArguments } = call.function;
+  const toolCall = {
+    id: call.id,
+    name,
+    ...(isRecord(call.extra_content) && { extraContent: call.extra_content }),
+  };
   try {
     const args: unknown = JSON.parse(rawArguments);
-    if (isRecord(args)) return { id, name, arguments: args };
+    if (isRecord(args)) return { ...toolCall, arguments: args };
   } catch {
     // Keep the original string for replay without exposing it in the diagnostic.
   }
   return {
-    id,
-    name,
+    ...toolCall,
     arguments: {},
     parseError: "Tool arguments must be a JSON object.",
     rawArguments,
@@ -77,21 +84,27 @@ function decodeToolCall(call: unknown): ToolCall {
 function decodeCompletion(
   data: unknown,
 ): Omit<Awaited<ReturnType<LlmProvider["complete"]>>, "latencyMs"> {
-  if (!isRecord(data) || !Array.isArray(data.choices) || !isRecord(data.usage))
-    throw invalidResponse();
+  if (!isRecord(data)) throw invalidResponse("body is not an object");
+  if (data.choices == null) throw invalidResponse("choices missing");
+  if (!Array.isArray(data.choices))
+    throw invalidResponse("choices is not an array");
   const choice: unknown = data.choices[0];
-  if (!isRecord(choice) || !isRecord(choice.message)) throw invalidResponse();
+  if (!isRecord(choice)) throw invalidResponse("choices[0] missing");
+  if (!isRecord(choice.message))
+    throw invalidResponse("choices[0].message missing");
   const { content, tool_calls: calls } = choice.message;
+  if (content != null && typeof content !== "string")
+    throw invalidResponse("message.content has an unexpected type");
+  if (calls != null && !Array.isArray(calls))
+    throw invalidResponse("tool_calls is not an array");
+
+  if (!isRecord(data.usage)) throw invalidResponse("usage missing");
   const { prompt_tokens: inputTokens, completion_tokens: outputTokens } =
     data.usage;
-  if (
-    (content !== null && typeof content !== "string") ||
-    (calls != null && !Array.isArray(calls)) ||
-    typeof inputTokens !== "number" ||
-    typeof outputTokens !== "number"
-  ) {
-    throw invalidResponse();
-  }
+  if (typeof inputTokens !== "number")
+    throw invalidResponse("usage.prompt_tokens is not a number");
+  if (typeof outputTokens !== "number")
+    throw invalidResponse("usage.completion_tokens is not a number");
 
   const reason = choice.finish_reason;
   return {
@@ -121,6 +134,7 @@ async function debugDetail(response: Response, apiKey: string | undefined) {
   } catch {
     return "";
   }
+  if (Array.isArray(data)) data = data[0];
   if (
     !isRecord(data) ||
     !isRecord(data.error) ||
@@ -247,6 +261,14 @@ export function createOpenAICompatibleProvider(
         );
       }
 
+      // A provider error can echo the opaque data sent back on a tool call.
+      const allowDebug =
+        debug &&
+        !req.messages.some(
+          (message) =>
+            message.role === "assistant" &&
+            message.toolCalls?.some((call) => call.extraContent !== undefined),
+        );
       const startedAt = performance.now();
       const signal = AbortSignal.timeout(timeoutMs);
       let response: Response;
@@ -264,7 +286,7 @@ export function createOpenAICompatibleProvider(
       } catch {
         throw transportError(signal);
       }
-      if (!response.ok) throw await httpError(response, debug, apiKey);
+      if (!response.ok) throw await httpError(response, allowDebug, apiKey);
 
       let data: unknown;
       try {
@@ -272,7 +294,7 @@ export function createOpenAICompatibleProvider(
       } catch (error) {
         throw signal.aborted || !(error instanceof SyntaxError)
           ? transportError(signal)
-          : invalidResponse();
+          : invalidResponse("body is not valid JSON");
       }
       const result = decodeCompletion(data);
       return { ...result, latencyMs: performance.now() - startedAt };

@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { createClient, LlmError } from "../src/index.js";
+import type { Message } from "../src/index.js";
 
 const key = "test-key-do-not-expose";
 const env = {
@@ -104,6 +105,7 @@ test("converts tool definitions, assistant calls, and tool replies", async () =>
     finishReason: "tool_calls",
     usage: { inputTokens: 12, outputTokens: 7 },
   });
+  expect(result.toolCalls[0]).not.toHaveProperty("extraContent");
 });
 
 test("does not read the HTTP error body with debugging off or retry a 400", async () => {
@@ -333,4 +335,230 @@ test("includes a redacted debug message capped at 300 characters", async () => {
     `Bad input [redacted] [redacted] ${"x".repeat(268)}`,
   );
   expect(String(error)).not.toContain("x".repeat(269));
+});
+
+test("uses only the first element of an array-shaped debug error body", async () => {
+  const response = Response.json(
+    [
+      { error: { message: `Invalid credential ${key}` } },
+      { error: { message: "Second error" } },
+    ],
+    { status: 400 },
+  );
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof globalThis.fetch>().mockResolvedValue(response),
+  );
+
+  await expect(
+    createClient({ env: { ...env, LLM_DEBUG_ERRORS: "1" } }).complete({
+      messages: [],
+    }),
+  ).rejects.toMatchObject({
+    message:
+      "LLM provider request failed (HTTP 400). Check the request, tool schemas, and model parameters. Invalid credential [redacted]",
+    retryable: false,
+  });
+});
+
+const usage = { prompt_tokens: 1, completion_tokens: 2 };
+const validCall = {
+  type: "function",
+  id: "time-1",
+  function: { name: "get_time", arguments: "{}" },
+};
+
+function withMessage(message: unknown, tokenUsage: unknown = usage) {
+  return {
+    choices: [{ finish_reason: "tool_calls", message }],
+    usage: tokenUsage,
+  };
+}
+
+test("preserves opaque tool call metadata through decoding and replay, including invalid arguments", async () => {
+  const extraContent = {
+    google: { thought_signature: "signature-a" },
+    other: [1, null],
+  };
+  const invalidCallExtraContent = {
+    google: { thought_signature: "signature-b" },
+  };
+  const providerCalls = [
+    { ...validCall, extra_content: extraContent },
+    {
+      ...validCall,
+      id: "time-2",
+      function: { ...validCall.function, arguments: "{bad" },
+      extra_content: invalidCallExtraContent,
+    },
+    { ...validCall, id: "time-3", extra_content: ["invalid metadata"] },
+  ];
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(
+      Response.json(withMessage({ tool_calls: providerCalls })),
+    )
+    .mockResolvedValueOnce(successResponse());
+  vi.stubGlobal("fetch", fetch);
+  const client = createClient({ env });
+
+  const { text, toolCalls } = await client.complete({ messages: [] });
+  expect(toolCalls[0]).toStrictEqual({
+    id: "time-1",
+    name: "get_time",
+    arguments: {},
+    extraContent,
+  });
+  expect(toolCalls[1]).toStrictEqual({
+    id: "time-2",
+    name: "get_time",
+    arguments: {},
+    extraContent: invalidCallExtraContent,
+    rawArguments: "{bad",
+    parseError: "Tool arguments must be a JSON object.",
+  });
+  expect(toolCalls[2]).not.toHaveProperty("extraContent");
+
+  await client.complete({
+    messages: [{ role: "assistant", content: text, toolCalls }],
+  });
+  const [, request] = fetch.mock.calls[1];
+  expect(
+    JSON.parse(String(request?.body)).messages[0].tool_calls,
+  ).toStrictEqual([
+    providerCalls[0],
+    providerCalls[1],
+    { ...validCall, id: "time-3" },
+  ]);
+});
+
+test("does not expose echoed tool call metadata in HTTP debug errors", async () => {
+  const signature = "opaque-signature";
+  const response = Response.json(
+    { error: { message: `Invalid signature: ${signature}` } },
+    { status: 400 },
+  );
+  const readJson = vi.spyOn(response, "json");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof globalThis.fetch>().mockResolvedValue(response),
+  );
+  const messages: Message[] = [
+    {
+      role: "assistant",
+      content: "",
+      toolCalls: [
+        {
+          id: "time-1",
+          name: "get_time",
+          arguments: {},
+          extraContent: { google: { thought_signature: signature } },
+        },
+      ],
+    },
+  ];
+
+  await expect(
+    createClient({ env: { ...env, LLM_DEBUG_ERRORS: "1" } }).complete({
+      messages,
+    }),
+  ).rejects.toMatchObject({
+    status: 400,
+    retryable: false,
+    message:
+      "LLM provider request failed (HTTP 400). Check the request, tool schemas, and model parameters.",
+  });
+  expect(readJson).not.toHaveBeenCalled();
+});
+
+test("accepts a tool-call response with content omitted", async () => {
+  const response = Response.json(withMessage({ tool_calls: [validCall] }));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof globalThis.fetch>().mockResolvedValue(response),
+  );
+
+  await expect(
+    createClient({ env }).complete({ messages: [] }),
+  ).resolves.toMatchObject({
+    text: "",
+    finishReason: "tool_calls",
+    toolCalls: [{ id: "time-1", name: "get_time", arguments: {} }],
+  });
+});
+
+test.each([
+  ["body is not valid JSON", key],
+  ["body is not an object", JSON.stringify(key)],
+  ["choices missing", JSON.stringify({ usage })],
+  ["choices is not an array", JSON.stringify({ choices: key, usage })],
+  ["choices[0] missing", JSON.stringify({ choices: [], usage })],
+  ["choices[0].message missing", JSON.stringify({ choices: [{}], usage })],
+  [
+    "message.content has an unexpected type",
+    JSON.stringify(withMessage({ content: { key } })),
+  ],
+  [
+    "tool_calls is not an array",
+    JSON.stringify(withMessage({ tool_calls: key })),
+  ],
+  ["usage missing", JSON.stringify(withMessage({}, null))],
+  [
+    "usage.prompt_tokens is not a number",
+    JSON.stringify(withMessage({}, { ...usage, prompt_tokens: key })),
+  ],
+  [
+    "usage.completion_tokens is not a number",
+    JSON.stringify(withMessage({}, { ...usage, completion_tokens: key })),
+  ],
+  [
+    "tool_calls[] is not an object",
+    JSON.stringify(withMessage({ tool_calls: [key] })),
+  ],
+  [
+    "tool_calls[].type is not function",
+    JSON.stringify(withMessage({ tool_calls: [{ ...validCall, type: key }] })),
+  ],
+  [
+    "tool_calls[].id missing",
+    JSON.stringify(withMessage({ tool_calls: [{ ...validCall, id: null }] })),
+  ],
+  [
+    "tool_calls[].function missing",
+    JSON.stringify(
+      withMessage({ tool_calls: [{ ...validCall, function: key }] }),
+    ),
+  ],
+  [
+    "tool_calls[].function.name missing",
+    JSON.stringify(
+      withMessage({
+        tool_calls: [{ ...validCall, function: { arguments: "{}" } }],
+      }),
+    ),
+  ],
+  [
+    "tool_calls[].function.arguments is not a string",
+    JSON.stringify(
+      withMessage({
+        tool_calls: [
+          { ...validCall, function: { name: "get_time", arguments: { key } } },
+        ],
+      }),
+    ),
+  ],
+])("reports %s without including provider values", async (reason, body) => {
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValue(new Response(body));
+  vi.stubGlobal("fetch", fetch);
+
+  await expect(
+    createClient({ env }).complete({ messages: [] }),
+  ).rejects.toMatchObject({
+    name: "LlmError",
+    message: `The LLM provider returned an invalid completion response (${reason}).`,
+    retryable: false,
+  });
+  expect(fetch).toHaveBeenCalledTimes(1);
 });

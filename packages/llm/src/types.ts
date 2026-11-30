@@ -19,6 +19,8 @@ export interface ToolCall {
   parseError?: string;
   /** Original provider arguments string, kept only when parseError is set. */
   rawArguments?: string;
+  /** Opaque provider-specific data. Must be sent back unchanged on the same tool call. */
+  extraContent?: Record<string, unknown>;
 }
 
 export interface CompleteRequest {
