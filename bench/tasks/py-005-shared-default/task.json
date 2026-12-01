@@ -1,0 +1,10 @@
+{
+  "id": "py-005-shared-default",
+  "language": "python",
+  "category": "mutable-default",
+  "difficulty": "easy",
+  "split": "dev",
+  "testCommand": ["pytest", "-q", "--noconftest"],
+  "targetTest": "tests/test_notes.py::test_separate_calls_do_not_share_notes",
+  "restorePaths": ["tests", "pytest.ini"]
+}

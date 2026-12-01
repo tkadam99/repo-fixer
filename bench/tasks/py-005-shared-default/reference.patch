@@ -1,0 +1,13 @@
+diff --git a/src/notes.py b/src/notes.py
+index e5d0c67..76ce253 100644
+--- a/src/notes.py
++++ b/src/notes.py
+@@ -22,7 +22,7 @@ def add_note(
+ ) -> list[str]: ...
+ 
+ 
+-def add_note(text, notes=[]):
++def add_note(text, notes=None):
+     cleaned = _clean_text(text)
+ 
+     if notes is None:
