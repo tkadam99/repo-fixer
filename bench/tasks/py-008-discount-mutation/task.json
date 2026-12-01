@@ -1,0 +1,10 @@
+{
+  "id": "py-008-discount-mutation",
+  "language": "python",
+  "category": "input-mutation",
+  "difficulty": "medium",
+  "split": "dev",
+  "testCommand": ["pytest", "-q", "--noconftest"],
+  "targetTest": "tests/test_pricing.py::test_discount_does_not_change_the_original_order",
+  "restorePaths": ["tests", "pytest.ini"]
+}
