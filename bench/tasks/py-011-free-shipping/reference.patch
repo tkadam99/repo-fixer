@@ -1,0 +1,13 @@
+diff --git a/src/shipping.py b/src/shipping.py
+index c218fa5..571b477 100644
+--- a/src/shipping.py
++++ b/src/shipping.py
+@@ -10,7 +10,7 @@ def has_membership(is_member: bool) -> bool:
+ 
+ 
+ def qualifies_for_free_shipping(subtotal_cents: int, is_member: bool) -> bool:
+-    return meets_minimum(subtotal_cents) and has_membership(is_member)
++    return meets_minimum(subtotal_cents) or has_membership(is_member)
+ 
+ 
+ def shipping_cost(

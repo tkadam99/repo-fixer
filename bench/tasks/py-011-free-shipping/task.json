@@ -1,0 +1,10 @@
+{
+  "id": "py-011-free-shipping",
+  "language": "python",
+  "category": "boolean-logic",
+  "difficulty": "medium",
+  "split": "dev",
+  "testCommand": ["pytest", "-q", "--noconftest"],
+  "targetTest": "tests/test_shipping.py::test_member_gets_free_shipping_on_a_small_order",
+  "restorePaths": ["tests", "pytest.ini"]
+}
