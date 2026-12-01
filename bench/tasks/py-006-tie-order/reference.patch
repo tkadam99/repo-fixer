@@ -1,0 +1,13 @@
+diff --git a/src/scores.py b/src/scores.py
+index efd5fd0..04b63c0 100644
+--- a/src/scores.py
++++ b/src/scores.py
+@@ -7,7 +7,7 @@ def sort_key(score: Score) -> tuple[int, str]:
+     if points < 0:
+         raise ValueError("points must not be negative")
+ 
+-    return -points
++    return -points, name.casefold()
+ 
+ 
+ def rank_players(scores: list[Score]) -> list[str]:
