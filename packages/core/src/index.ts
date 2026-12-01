@@ -11,6 +11,14 @@ export interface TaskSpec {
 
 export type RunStatus = "resolved" | "unresolved" | "error";
 
+export type RunFailure =
+  | "patch_failed"
+  | "target_failed"
+  | "suite_failed"
+  | "timeout"
+  | "no_tests"
+  | "error";
+
 export interface RunResult {
   taskId: string;
   resolved: boolean;
@@ -18,6 +26,10 @@ export interface RunResult {
   suitePassed: boolean;
   durationMs: number;
   output: string;
+  failure?: RunFailure;
+  patchApplied?: boolean;
+  patchTouchedTests?: boolean;
+  applyError?: string;
 }
 
 export interface Step {

@@ -4,7 +4,7 @@
   "category": "falsy-default",
   "difficulty": "medium",
   "split": "dev",
-  "testCommand": ["pytest", "-q"],
+  "testCommand": ["pytest", "-q", "--noconftest"],
   "targetTest": "tests/test_config.py::test_zero_retries_is_kept",
-  "restorePaths": ["tests"]
+  "restorePaths": ["tests", "pytest.ini"]
 }

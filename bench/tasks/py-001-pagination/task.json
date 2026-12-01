@@ -4,7 +4,7 @@
   "category": "off-by-one",
   "difficulty": "easy",
   "split": "dev",
-  "testCommand": ["pytest", "-q"],
+  "testCommand": ["pytest", "-q", "--noconftest"],
   "targetTest": "tests/test_pagination.py::test_partial_last_page",
-  "restorePaths": ["tests"]
+  "restorePaths": ["tests", "pytest.ini"]
 }

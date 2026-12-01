@@ -183,6 +183,32 @@ test("restores a deleted test file", async () => {
   );
 });
 
+test.each(["edited", "deleted"])(
+  "restores a protected file that was %s",
+  async (action) => {
+    const path = "pytest.ini";
+    await writeFile(join(task.repoDir, path), "[pytest]\n");
+    const patch =
+      action === "edited"
+        ? editFile(path, "[pytest]", "[changed]")
+        : "diff --git a/pytest.ini b/pytest.ini\ndeleted file mode 100644\n--- a/pytest.ini\n+++ /dev/null\n@@ -1 +0,0 @@\n-[pytest]\n";
+    const workspace = await prepare(
+      patch,
+      {},
+      { ...task, restorePaths: ["tests", path] },
+    );
+
+    expect(workspace).toMatchObject({
+      applied: true,
+      touchedPaths: [path],
+      touchedRestoredPaths: [path],
+    });
+    expect(await readFile(join(workspace.workspaceDir, path), "utf8")).toBe(
+      "[pytest]\n",
+    );
+  },
+);
+
 test("reports both paths of a rename and respects restore directory boundaries", async () => {
   const patch =
     "diff --git a/tests/check.txt b/tests-other.txt\nsimilarity index 100%\nrename from tests/check.txt\nrename to tests-other.txt\n";

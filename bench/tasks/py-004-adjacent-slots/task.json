@@ -4,7 +4,7 @@
   "category": "boundary-condition",
   "difficulty": "medium",
   "split": "heldout",
-  "testCommand": ["pytest", "-q"],
+  "testCommand": ["pytest", "-q", "--noconftest"],
   "targetTest": "tests/test_scheduler.py::test_back_to_back_booking_is_allowed",
-  "restorePaths": ["tests"]
+  "restorePaths": ["tests", "pytest.ini"]
 }

@@ -4,7 +4,7 @@
   "category": "none-handling",
   "difficulty": "easy",
   "split": "dev",
-  "testCommand": ["pytest", "-q"],
+  "testCommand": ["pytest", "-q", "--noconftest"],
   "targetTest": "tests/test_cleaning.py::test_null_email_is_blank",
-  "restorePaths": ["tests"]
+  "restorePaths": ["tests", "pytest.ini"]
 }
