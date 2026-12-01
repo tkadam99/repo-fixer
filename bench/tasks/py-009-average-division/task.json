@@ -1,0 +1,10 @@
+{
+  "id": "py-009-average-division",
+  "language": "python",
+  "category": "integer-division",
+  "difficulty": "easy",
+  "split": "heldout",
+  "testCommand": ["pytest", "-q", "--noconftest"],
+  "targetTest": "tests/test_grades.py::test_average_keeps_the_fraction",
+  "restorePaths": ["tests", "pytest.ini"]
+}

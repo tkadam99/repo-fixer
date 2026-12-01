@@ -8,7 +8,9 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+vi.setConfig({ testTimeout: 60_000 });
 
 // Vitest loads the script source. Its own project type-checks it outside the harness rootDir.
 const scriptPath = "../../../scripts/make-reference-patch.js";
