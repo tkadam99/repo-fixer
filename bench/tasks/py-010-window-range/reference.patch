@@ -1,0 +1,13 @@
+diff --git a/src/trend.py b/src/trend.py
+index 0246a8c..7c5eef5 100644
+--- a/src/trend.py
++++ b/src/trend.py
+@@ -9,7 +9,7 @@ Value = TypeVar("Value")
+ def is_rising(values: list[Number], size: int) -> bool:
+     averages = moving_average(values, size)
+     return all(
+-        current >= previous
++        current > previous
+         for previous, current in zip(averages, averages[1:])
+     )
+ 
