@@ -235,7 +235,13 @@ test.each([
     "File or directory does not exist.",
   ],
   ["missing text", "main.py", "missing", "new", "old_string was not found."],
-  ["multiple matches", "main.py", "old", "new", "old_string occurs 2 times."],
+  [
+    "multiple matches",
+    "main.py",
+    "old",
+    "new",
+    "old_string occurs 2 times. Include more surrounding lines to make it unique.",
+  ],
   ["empty text", "main.py", "", "new", "old_string must not be empty."],
   [
     "unchanged",

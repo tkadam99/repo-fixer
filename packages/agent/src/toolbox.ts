@@ -53,7 +53,8 @@ const tools = {
     fields: { path: "optionalString" },
   },
   read_file: {
-    description: "Read numbered lines from a file.",
+    description:
+      "Read numbered lines from a file. Each line is shown as 'N: text'; the 'N: ' prefix is not part of the file.",
     fields: {
       path: "string",
       start_line: "optionalInteger",
@@ -61,11 +62,13 @@ const tools = {
     },
   },
   search_text: {
-    description: "Find a literal substring in text files.",
+    description:
+      "Find a literal substring (not a regular expression) in text files. Results look like 'path:line: text'.",
     fields: { pattern: "string", path: "optionalString" },
   },
   edit_file: {
-    description: "Replace one occurrence of text in a file.",
+    description:
+      "Replace one occurrence of old_string with new_string. old_string must match the file text exactly and occur once; copy it without any 'N: ' line-number prefix.",
     fields: { path: "string", old_string: "string", new_string: "string" },
   },
   submit: {
@@ -258,7 +261,10 @@ function replaceText(
     next = normalized.indexOf(needle, next + 1)
   )
     count++;
-  if (count !== 1) throw new ToolError(`old_string occurs ${count} times.`);
+  if (count !== 1)
+    throw new ToolError(
+      `old_string occurs ${count} times. Include more surrounding lines to make it unique.`,
+    );
 
   const start = rawOffset(text, first);
   const end = rawOffset(text, first + needle.length);
