@@ -20,6 +20,7 @@
     "prellm:smoke": "npm run build --workspace @repo-fixer/core --workspace @repo-fixer/harness",
     "llm:smoke": "npm run build --workspace @repo-fixer/llm && tsc -p scripts/tsconfig.json && node --env-file=.env scripts/dist/llm-smoke.js",
     "db:up": "docker compose up -d --wait postgres",
+    "harness": "npm run build --workspace @repo-fixer/harness && node --env-file=.env packages/harness/dist/bin.js",
     "db:down": "docker compose down",
     "db:reset": "docker compose down -v && npm run db:up && npm run db:schema",
     "db:schema": "docker exec -i repo-fixer-db psql -v ON_ERROR_STOP=1 -U repo_fixer -d repo_fixer < db/schema.sql",

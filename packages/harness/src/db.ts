@@ -1,0 +1,272 @@
+import pg from "pg";
+import type { PoolClient } from "pg";
+import type { RunResult } from "@repo-fixer/core";
+import type { LoadedTask } from "./task.js";
+
+const { Pool } = pg;
+
+export interface RunMeta {
+  model?: string;
+  promptVersion?: string;
+  namespace?: string;
+  tokensIn?: number;
+  tokensOut?: number;
+  costUsd?: number;
+  latencyMs?: number;
+  totalMs?: number;
+  patch?: string;
+}
+
+export interface StoredRun {
+  id: string;
+  taskId: string;
+  status: string;
+  resolved: boolean | null;
+  targetPassed: boolean | null;
+  suitePassed: boolean | null;
+  failureCategory: string | null;
+  patchTouchedTests: boolean;
+  latencyMs: number | null;
+  totalMs: number | null;
+  tokensIn: number;
+  tokensOut: number;
+  costUsd: number;
+  patch: string | null;
+  output: string | null;
+}
+
+export interface Database {
+  upsertTask(task: LoadedTask): Promise<void>;
+  recordRun(
+    task: LoadedTask,
+    result: RunResult,
+    meta?: RunMeta,
+  ): Promise<string>;
+  recordError(
+    task: LoadedTask,
+    error: unknown,
+    meta?: RunMeta,
+  ): Promise<string>;
+  getRun(id: string): Promise<StoredRun | undefined>;
+  close(): Promise<void>;
+}
+
+type Outcome = Pick<
+  StoredRun,
+  | "status"
+  | "resolved"
+  | "targetPassed"
+  | "suitePassed"
+  | "failureCategory"
+  | "patchTouchedTests"
+> & { output: string };
+type RunRow = Omit<StoredRun, "costUsd"> & { costUsd: string };
+
+function connectionError(): Error {
+  return new Error(
+    "Could not connect to Postgres. Is it running? Try npm run db:up",
+  );
+}
+
+function isConnectionFailure(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  if (error instanceof pg.DatabaseError) {
+    return (
+      error.code?.startsWith("08") === true ||
+      /^57P0[123]$/.test(error.code ?? "")
+    );
+  }
+  const code = "code" in error ? error.code : undefined;
+  return (
+    code === "ECONNRESET" ||
+    code === "ECONNREFUSED" ||
+    code === "EPIPE" ||
+    code === "ETIMEDOUT" ||
+    error.message.startsWith("Connection terminated")
+  );
+}
+
+function int4(value: number | undefined): number | null {
+  if (value === undefined || !Number.isFinite(value)) return null;
+  return Math.max(-2_147_483_648, Math.min(2_147_483_647, Math.round(value)));
+}
+
+function withoutNuls(value: string): string {
+  return value.replaceAll("\0", "");
+}
+
+function safeError(error: unknown): string {
+  const description =
+    error instanceof Error
+      ? `${error.name}: ${error.message}`
+      : typeof error === "string"
+        ? `Error: ${error}`
+        : "Unknown error";
+  return withoutNuls(description)
+    .replace(/\bpostgres(?:ql)?:\/\/[^\s"'<>]*/gi, "[redacted]")
+    .slice(0, 1_000);
+}
+
+async function upsertTask(client: PoolClient, task: LoadedTask): Promise<void> {
+  await client.query(
+    `INSERT INTO tasks (id, language, category, difficulty, split, target_test)
+     VALUES ($1, $2, $3, $4, $5, $6)
+     ON CONFLICT (id) DO UPDATE SET language = EXCLUDED.language,
+       category = EXCLUDED.category, difficulty = EXCLUDED.difficulty,
+       split = EXCLUDED.split, target_test = EXCLUDED.target_test`,
+    [
+      task.id,
+      task.language,
+      task.category,
+      task.difficulty,
+      task.split,
+      task.targetTest,
+    ],
+  );
+}
+
+export function createDatabase(
+  connectionString = process.env.DATABASE_URL,
+): Database {
+  if (!connectionString?.trim())
+    throw new Error("Set DATABASE_URL to connect to Postgres");
+  const pool = new Pool({
+    connectionString,
+    max: 4,
+    connectionTimeoutMillis: 5_000,
+    idleTimeoutMillis: 10_000,
+  });
+  // The pool discards failed idle connections. Avoid emitting driver details.
+  pool.on("error", () => {});
+  let closing: Promise<void> | undefined;
+
+  async function withClient<T>(
+    action: (client: PoolClient) => Promise<T>,
+    transaction = false,
+  ): Promise<T> {
+    let client: PoolClient;
+    try {
+      client = await pool.connect();
+    } catch {
+      throw connectionError();
+    }
+
+    let discard = false;
+    try {
+      if (transaction) await client.query("BEGIN");
+      const result = await action(client);
+      if (transaction) await client.query("COMMIT");
+      return result;
+    } catch (error) {
+      if (transaction) {
+        try {
+          await client.query("ROLLBACK");
+        } catch {
+          discard = true;
+        }
+      }
+      if (isConnectionFailure(error)) {
+        discard = true;
+        throw connectionError();
+      }
+      throw error;
+    } finally {
+      client.release(discard);
+    }
+  }
+
+  function insertRun(
+    task: LoadedTask,
+    outcome: Outcome,
+    meta: RunMeta,
+  ): Promise<string> {
+    const { costUsd = 0 } = meta;
+    return withClient(async (client) => {
+      await upsertTask(client, task);
+      const { rows } = await client.query<{ id: string }>(
+        `INSERT INTO runs (
+           task_id, model, prompt_version, namespace, status, resolved, target_passed,
+           suite_passed, failure_category, patch, output, patch_touched_tests,
+           tokens_in, tokens_out, cost_usd, latency_ms, total_ms, finished_at
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, now())
+         RETURNING id`,
+        [
+          task.id,
+          meta.model ?? null,
+          meta.promptVersion ?? null,
+          meta.namespace ?? null,
+          outcome.status,
+          outcome.resolved,
+          outcome.targetPassed,
+          outcome.suitePassed,
+          outcome.failureCategory,
+          meta.patch === undefined
+            ? null
+            : withoutNuls(meta.patch).slice(0, 1_048_576),
+          withoutNuls(outcome.output).slice(-20_000),
+          outcome.patchTouchedTests,
+          int4(meta.tokensIn) ?? 0,
+          int4(meta.tokensOut) ?? 0,
+          Number.isFinite(costUsd) && costUsd >= 0 ? costUsd : 0,
+          int4(meta.latencyMs),
+          int4(meta.totalMs),
+        ],
+      );
+      return rows[0].id;
+    }, true);
+  }
+
+  return {
+    upsertTask: (task) => withClient((client) => upsertTask(client, task)),
+    recordRun(task, result, meta = {}) {
+      return insertRun(
+        task,
+        {
+          status: "done",
+          resolved: result.resolved,
+          targetPassed: result.targetPassed,
+          suitePassed: result.suitePassed,
+          failureCategory: result.failure ?? null,
+          patchTouchedTests: result.patchTouchedTests ?? false,
+          output: result.output,
+        },
+        { ...meta, totalMs: meta.totalMs ?? result.durationMs },
+      );
+    },
+    recordError(task, error, meta = {}) {
+      return insertRun(
+        task,
+        {
+          status: "error",
+          resolved: null,
+          targetPassed: null,
+          suitePassed: null,
+          failureCategory: "error",
+          patchTouchedTests: false,
+          output: safeError(error),
+        },
+        meta,
+      );
+    },
+    getRun(id) {
+      return withClient(async (client) => {
+        const {
+          rows: [row],
+        } = await client.query<RunRow>(
+          `SELECT id, task_id AS "taskId", status, resolved, target_passed AS "targetPassed",
+             suite_passed AS "suitePassed", failure_category AS "failureCategory",
+             COALESCE(patch_touched_tests, false) AS "patchTouchedTests",
+             latency_ms AS "latencyMs", total_ms AS "totalMs",
+             COALESCE(tokens_in, 0) AS "tokensIn", COALESCE(tokens_out, 0) AS "tokensOut",
+             COALESCE(cost_usd, 0) AS "costUsd", patch, output
+           FROM runs WHERE id = $1`,
+          [id],
+        );
+        if (row) return { ...row, costUsd: Number(row.costUsd) };
+      });
+    },
+    close() {
+      return (closing ??= pool.end());
+    },
+  };
+}
