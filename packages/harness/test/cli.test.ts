@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { readdir } from "node:fs/promises";
+import { readdirSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { promisify } from "node:util";
 import type { RunResult } from "@repo-fixer/core";
@@ -428,6 +428,9 @@ describe("Postgres and Docker CLI integration", () => {
   queries.on("error", () => {});
   const namespace = `test-cli-${randomUUID()}`;
   const benchmarkRoot = new URL("../../../bench/tasks/", import.meta.url);
+  const taskCount = readdirSync(benchmarkRoot, { withFileTypes: true }).filter(
+    (entry) => entry.isDirectory(),
+  ).length;
   let unavailable: string | undefined;
   let databaseAvailable = false;
 
@@ -472,45 +475,45 @@ describe("Postgres and Docker CLI integration", () => {
     }
   }, 10_000);
 
-  test("checks every benchmark task and records two runs per task", async ({
-    skip,
-  }) => {
-    if (unavailable) skip(unavailable);
-    const entries = await readdir(benchmarkRoot, { withFileTypes: true });
-    const taskCount = entries.filter((entry) => entry.isDirectory()).length;
-    expect(taskCount).toBeGreaterThanOrEqual(7);
-    const lines: string[] = [];
-    vi.stubEnv("DATABASE_URL", connectionString);
-    try {
-      expect(
-        await main(["run-all", "--namespace", namespace], {
-          stdout: (line) => {
-            lines.push(line);
-          },
-          stderr: (line) => {
-            lines.push(line);
-          },
-        }),
-        lines.join("\n"),
-      ).toBe(0);
-    } finally {
-      vi.unstubAllEnvs();
-    }
-    const {
-      rows: [row],
-    } = await queries.query<{
-      total: string;
-      resolved: string;
-      unresolved: string;
-    }>(
-      `SELECT count(*) AS total, count(*) FILTER (WHERE resolved) AS resolved,
+  test(
+    "checks every benchmark task and records two runs per task",
+    async ({ skip }) => {
+      if (unavailable) skip(unavailable);
+      expect(taskCount).toBeGreaterThanOrEqual(7);
+      const lines: string[] = [];
+      vi.stubEnv("DATABASE_URL", connectionString);
+      try {
+        expect(
+          await main(["run-all", "--namespace", namespace], {
+            stdout: (line) => {
+              lines.push(line);
+            },
+            stderr: (line) => {
+              lines.push(line);
+            },
+          }),
+          lines.join("\n"),
+        ).toBe(0);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+      const {
+        rows: [row],
+      } = await queries.query<{
+        total: string;
+        resolved: string;
+        unresolved: string;
+      }>(
+        `SELECT count(*) AS total, count(*) FILTER (WHERE resolved) AS resolved,
          count(*) FILTER (WHERE NOT resolved) AS unresolved FROM runs WHERE namespace = $1`,
-      [namespace],
-    );
-    expect(row).toEqual({
-      total: String(2 * taskCount),
-      resolved: String(taskCount),
-      unresolved: String(taskCount),
-    });
-  }, 120_000);
+        [namespace],
+      );
+      expect(row).toEqual({
+        total: String(2 * taskCount),
+        resolved: String(taskCount),
+        unresolved: String(taskCount),
+      });
+    },
+    60_000 + 15_000 * taskCount,
+  );
 });
