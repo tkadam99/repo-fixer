@@ -12,6 +12,7 @@ export interface RunTaskOptions {
   memoryMb?: number;
   cpus?: number;
   pidsLimit?: number;
+  containerLabel?: string;
   maxOutputChars?: number;
 }
 
@@ -67,6 +68,7 @@ export async function runTask(
     memoryMb = 256,
     cpus = 1,
     pidsLimit = 64,
+    containerLabel,
     maxOutputChars = 4_000,
   }: RunTaskOptions = {},
 ): Promise<TaskRunResult> {
@@ -97,6 +99,7 @@ export async function runTask(
       memoryMb,
       cpus,
       pidsLimit,
+      ...(containerLabel === undefined ? {} : { containerLabel }),
       maxOutputChars,
     };
     const target = await sandbox({ ...limits, command });

@@ -100,6 +100,27 @@ test("kills the named container when the deadline expires", async () => {
   expect(child.kill).not.toHaveBeenCalled();
 });
 
+test.each([undefined, "test-suite"])(
+  "adds the Docker label only when requested (%s)",
+  async (containerLabel) => {
+    const child = mockChild();
+    const result = runInSandbox(
+      containerLabel === undefined ? options : { ...options, containerLabel },
+    );
+    child.emit("close", 0);
+    await result;
+
+    const flags = spawnMock.mock.calls[0][1] as string[];
+    if (containerLabel === undefined) {
+      expect(flags).not.toContain("--label");
+    } else {
+      const index = flags.indexOf("--label");
+      expect(index).toBeGreaterThan(0);
+      expect(flags[index + 1]).toBe(`repo-fixer-run=${containerLabel}`);
+    }
+  },
+);
+
 test("rejects an unlimited PID setting before spawning Docker", async () => {
   await expect(runInSandbox({ ...options, pidsLimit: -1 })).rejects.toThrow(
     RangeError,

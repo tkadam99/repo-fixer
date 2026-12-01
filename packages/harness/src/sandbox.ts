@@ -12,6 +12,7 @@ export interface SandboxOptions {
   memoryMb: number;
   cpus: number;
   pidsLimit: number;
+  containerLabel?: string;
   /** Maximum captured characters per stream. Defaults to 20,000. */
   maxOutputChars?: number;
 }
@@ -63,6 +64,7 @@ export async function runInSandbox({
   memoryMb,
   cpus,
   pidsLimit,
+  containerLabel,
   maxOutputChars = 20_000,
 }: SandboxOptions): Promise<SandboxResult> {
   const image = images.get(language);
@@ -96,6 +98,9 @@ export async function runInSandbox({
       "--rm",
       "--name",
       name,
+      ...(containerLabel === undefined
+        ? []
+        : ["--label", `repo-fixer-run=${containerLabel}`]),
       "--pull",
       "never",
       "--network",

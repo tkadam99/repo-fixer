@@ -1,0 +1,10 @@
+{
+  "id": "py-007-username-regex",
+  "language": "python",
+  "category": "regex-anchor",
+  "difficulty": "medium",
+  "split": "dev",
+  "testCommand": ["pytest", "-q", "--noconftest"],
+  "targetTest": "tests/test_validators.py::test_username_with_trailing_text_is_rejected",
+  "restorePaths": ["tests", "pytest.ini"]
+}

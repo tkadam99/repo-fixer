@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { readdir } from "node:fs/promises";
 import { basename, resolve } from "node:path";
 import { promisify } from "node:util";
 import type { RunResult } from "@repo-fixer/core";
@@ -426,6 +427,7 @@ describe("Postgres and Docker CLI integration", () => {
   });
   queries.on("error", () => {});
   const namespace = `test-cli-${randomUUID()}`;
+  const benchmarkRoot = new URL("../../../bench/tasks/", import.meta.url);
   let unavailable: string | undefined;
   let databaseAvailable = false;
 
@@ -470,8 +472,13 @@ describe("Postgres and Docker CLI integration", () => {
     }
   }, 10_000);
 
-  test("checks all four tasks and records eight runs", async ({ skip }) => {
+  test("checks every benchmark task and records two runs per task", async ({
+    skip,
+  }) => {
     if (unavailable) skip(unavailable);
+    const entries = await readdir(benchmarkRoot, { withFileTypes: true });
+    const taskCount = entries.filter((entry) => entry.isDirectory()).length;
+    expect(taskCount).toBeGreaterThanOrEqual(7);
     const lines: string[] = [];
     vi.stubEnv("DATABASE_URL", connectionString);
     try {
@@ -500,6 +507,10 @@ describe("Postgres and Docker CLI integration", () => {
          count(*) FILTER (WHERE NOT resolved) AS unresolved FROM runs WHERE namespace = $1`,
       [namespace],
     );
-    expect(row).toEqual({ total: "8", resolved: "4", unresolved: "4" });
+    expect(row).toEqual({
+      total: String(2 * taskCount),
+      resolved: String(taskCount),
+      unresolved: String(taskCount),
+    });
   }, 120_000);
 });

@@ -1,0 +1,13 @@
+diff --git a/src/patterns.py b/src/patterns.py
+index f122d6c..22585e0 100644
+--- a/src/patterns.py
++++ b/src/patterns.py
+@@ -12,7 +12,7 @@ EMAIL_PATTERN = re.compile(
+ 
+ 
+ def matches_username(value: str) -> bool:
+-    return USERNAME_PATTERN.match(value) is not None
++    return USERNAME_PATTERN.fullmatch(value) is not None
+ 
+ 
+ def matches_email(value: str) -> bool:

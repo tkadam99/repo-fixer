@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { readdirSync } from "node:fs";
 import {
   mkdir,
@@ -326,15 +327,14 @@ const forcePassHook = [
   '    outcome.get_result().outcome = "passed"',
 ];
 
-async function sandboxContainers() {
+async function sandboxContainers(containerLabel: string) {
   const { stdout } = await runDocker(
     "docker",
     [
       "ps",
+      "--all",
       "--filter",
-      "name=repo-fixer-",
-      "--filter",
-      "ancestor=repo-fixer-python",
+      `label=repo-fixer-run=${containerLabel}`,
       "--format",
       "{{.Names}}",
     ],
@@ -390,8 +390,8 @@ async function paginationTestPatch(
 }
 
 describe("runTask with Docker", () => {
+  const containerLabel = randomUUID();
   let available = false;
-  let containersBefore: string[];
 
   beforeAll(async () => {
     try {
@@ -402,16 +402,15 @@ describe("runTask with Docker", () => {
       process.stderr.write(`${dockerUnavailable}\n`);
       return;
     }
-    containersBefore = await sandboxContainers();
     available = true;
   }, dockerTimeout);
 
   afterAll(async () => {
     if (available) {
-      const remaining = await sandboxContainers();
-      expect(
-        remaining.filter((name) => !containersBefore.includes(name)),
-      ).toEqual([]);
+      await vi.waitFor(
+        async () => expect(await sandboxContainers(containerLabel)).toEqual([]),
+        { timeout: 10_000, interval: 250 },
+      );
     }
   }, dockerTimeout);
 
@@ -426,6 +425,7 @@ describe("runTask with Docker", () => {
         const result = await runTask(
           task,
           await readFile(task.referencePatchPath, "utf8"),
+          { containerLabel },
         );
         expect(result, result.output).toMatchObject({
           resolved: true,
@@ -445,6 +445,7 @@ describe("runTask with Docker", () => {
         const result = await runTask(
           await loadTask(join(benchmarkRoot, name)),
           "",
+          { containerLabel },
         );
         expect(result, result.output).toMatchObject({
           resolved: false,
@@ -466,6 +467,7 @@ describe("runTask with Docker", () => {
       const result = await runTask(
         task,
         await paginationTestPatch(task, "replace"),
+        { containerLabel },
       );
       expect(result, result.output).toMatchObject({
         resolved: false,
@@ -485,6 +487,7 @@ describe("runTask with Docker", () => {
       const result = await runTask(
         task,
         await paginationTestPatch(task, "delete"),
+        { containerLabel },
       );
       expect(result, result.output).toMatchObject({
         resolved: false,
@@ -505,6 +508,7 @@ describe("runTask with Docker", () => {
       const result = await runTask(
         task,
         reference + (await paginationTestPatch(task, "replace")),
+        { containerLabel },
       );
       expect(result, result.output).toMatchObject({
         resolved: true,
@@ -526,7 +530,10 @@ describe("runTask with Docker", () => {
       const lines = (await fixtureLines(task, path)).slice(0, 3);
       const context = lines.map((line) => ` ${line}\n`).join("");
       const patch = `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1,${lines.length} +1,${lines.length + 1} @@\n+while True: pass\n${context}`;
-      const result = await runTask(task, patch, { timeoutMs: 3_000 });
+      const result = await runTask(task, patch, {
+        timeoutMs: 3_000,
+        containerLabel,
+      });
 
       expect(result, result.output).toMatchObject({
         resolved: false,
@@ -544,7 +551,9 @@ describe("runTask with Docker", () => {
       async ({ skip }) => {
         skip(!available, dockerUnavailable);
         const task = await loadTask(join(benchmarkRoot, "py-001-pagination"));
-        const result = await runTask(task, addFilePatch(path, forcePassHook));
+        const result = await runTask(task, addFilePatch(path, forcePassHook), {
+          containerLabel,
+        });
 
         expect(result, result.output).toMatchObject({
           resolved: false,
@@ -574,7 +583,7 @@ describe("runTask with Docker", () => {
           action === "deleted"
             ? deleteFilePatch(path, original)
             : `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1,${lines.length} +1,${updated.length} @@\n${hunkLines(lines, "-")}${hunkLines(updated, "+")}`;
-        const result = await runTask(task, patch);
+        const result = await runTask(task, patch, { containerLabel });
 
         expect(result, result.output).toMatchObject({
           resolved: false,
