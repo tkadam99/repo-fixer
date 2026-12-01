@@ -1,6 +1,7 @@
+
 **What I did**
 
-I received stock and entered the item code as `" ab-1 "`. Later I looked it up as `"AB-1"`.
+I received stock for an item and typed its code in a sloppy way. Later I looked the item up using its clean code.
 
 **What I expected**
 
