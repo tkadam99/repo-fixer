@@ -17,7 +17,7 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "sandbox:build": "docker build -t repo-fixer-python -f docker/sandbox-python.Dockerfile docker && docker build -t repo-fixer-node -f docker/sandbox-node.Dockerfile docker",
-    "prellm:smoke": "npm run build --workspace @repo-fixer/harness",
+    "prellm:smoke": "npm run build --workspace @repo-fixer/core --workspace @repo-fixer/harness",
     "llm:smoke": "npm run build --workspace @repo-fixer/llm && tsc -p scripts/tsconfig.json && node --env-file=.env scripts/dist/llm-smoke.js",
     "db:up": "docker compose up -d --wait postgres",
     "db:down": "docker compose down",
