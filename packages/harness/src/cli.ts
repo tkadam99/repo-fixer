@@ -1,6 +1,6 @@
 import { readFile as fsReadFile, readdir as fsReaddir } from "node:fs/promises";
 import type { Dirent } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import type { RunResult } from "@repo-fixer/core";
 import { createDatabase } from "./db.js";
@@ -29,7 +29,7 @@ type PatchSelection =
   { source: "patch-file"; file: string } | { source: "reference" | "no-op" };
 type Command = (
   | { kind: "run"; taskDir: string; patch: PatchSelection }
-  | { kind: "run-all"; bench?: string }
+  | { kind: "run-all"; bench?: string; only: string[] }
 ) & {
   json: boolean;
   record: boolean;
@@ -38,7 +38,7 @@ type Command = (
 
 const usage = [
   "Usage: harness run --task <dir> (--patch <file|-> | --reference | --no-op) [--namespace <name>] [--no-db] [--json]",
-  "       harness run-all [--bench <dir>] [--namespace <name>] [--no-db] [--json]",
+  "       harness run-all [--bench <dir>] [--only <task id>]... [--namespace <name>] [--no-db] [--json]",
 ].join("\n");
 
 const sharedOptions = {
@@ -64,9 +64,18 @@ function parseCommand(argv: string[]): Command {
   if (kind === "run-all") {
     const { values } = parseArgs({
       args,
-      options: { ...sharedOptions, bench: { type: "string" } },
+      options: {
+        ...sharedOptions,
+        bench: { type: "string" },
+        only: { type: "string", multiple: true },
+      },
     });
-    return { kind, bench: values.bench, ...commandOptions(values) };
+    return {
+      kind,
+      bench: values.bench,
+      only: values.only ?? [],
+      ...commandOptions(values),
+    };
   }
   if (kind !== "run") throw new Error("Unknown command");
 
@@ -148,7 +157,8 @@ function outputRedactor() {
   const secrets = [process.env.LLM_API_KEY, url];
   if (url) {
     try {
-      secrets.push(decodeURIComponent(new URL(url).password));
+      const { password } = new URL(url);
+      secrets.push(password, decodeURIComponent(password));
     } catch {
       /* No password to extract. */
     }
@@ -259,9 +269,28 @@ export async function main(
   let infrastructureFailed = false;
   const unexpected: string[] = [];
 
+  function safeReason(error: unknown): string {
+    if (!(error instanceof Error)) return "Unknown error";
+    return redact(`${error.name}: ${error.message}`)
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 300);
+  }
+
   function infrastructureError(message: string) {
     infrastructureFailed = true;
     stderr(message);
+  }
+
+  async function loadForRun(directory: string, name: string) {
+    try {
+      return await load(directory);
+    } catch (error) {
+      const message = `Could not load task ${redact(name)}`;
+      infrastructureError(`${message}: ${safeReason(error)}`);
+      unexpected.push(message);
+      return undefined;
+    }
   }
 
   async function record(action: (db: Database) => Promise<string>) {
@@ -272,9 +301,11 @@ export async function main(
       const write =
         command.json || command.kind === "run-all" ? stderr : stdout;
       write(`run id: ${redact(id)}`);
-    } catch {
+    } catch (error) {
       databaseUnavailable = database === undefined;
-      infrastructureError("Could not record the run in Postgres.");
+      infrastructureError(
+        `Could not record the run in Postgres: ${safeReason(error)}`,
+      );
     }
   }
 
@@ -286,7 +317,7 @@ export async function main(
       result = await run(task, patch);
     } catch (error) {
       const message = `${taskId} ${source} could not run`;
-      infrastructureError(message);
+      infrastructureError(`${message}: ${safeReason(error)}`);
       if (command.json)
         stdout(
           JSON.stringify({
@@ -301,7 +332,7 @@ export async function main(
       return undefined;
     }
     displayVerdict(command, stdout, taskId, source, result);
-    if (result.failure === "error") {
+    if (command.kind === "run" && result.failure === "error") {
       const message = `${taskId} ${source} could not complete the test run`;
       infrastructureError(message);
       unexpected.push(message);
@@ -313,7 +344,11 @@ export async function main(
   let exitCode = 2;
   try {
     if (command.kind === "run") {
-      const task = await load(command.taskDir);
+      const task = await loadForRun(
+        command.taskDir,
+        basename(resolve(command.taskDir)),
+      );
+      if (!task) return 2;
       let patch: string;
       try {
         patch = await readPatch(task, command.patch, readFile);
@@ -328,10 +363,19 @@ export async function main(
         ? resolve(command.bench)
         : await findBench(readFile);
       const entries = await readdir(bench, { withFileTypes: true });
-      const taskDirs = entries
-        .filter((entry) => entry.isDirectory())
-        .map((entry) => entry.name)
-        .sort();
+      const directories = new Set(
+        entries
+          .filter((entry) => entry.isDirectory())
+          .map((entry) => entry.name),
+      );
+      const unknown = command.only.find((id) => !directories.has(id));
+      if (unknown !== undefined) {
+        stderr(`Unknown task id "${redact(unknown)}".\n${usage}`);
+        return 2;
+      }
+      const taskDirs = [
+        ...(command.only.length ? new Set(command.only) : directories),
+      ].sort();
       if (!command.json)
         stdout(
           tableRow([
@@ -347,30 +391,38 @@ export async function main(
         );
       if (!taskDirs.length) unexpected.push("no task directories found");
       for (const name of taskDirs) {
-        let task: LoadedTask;
-        try {
-          task = await load(join(bench, name));
-        } catch {
-          const message = `Could not load task ${redact(name)}`;
-          infrastructureError(message);
-          unexpected.push(message);
-          continue;
-        }
+        const task = await loadForRun(join(bench, name), name);
+        if (!task) continue;
+        const taskId = redact(task.id);
         const baseline = await attempt(task, "", "no-op");
-        if (baseline?.resolved)
-          unexpected.push(`${redact(task.id)} no-op unexpectedly resolved`);
+        if (
+          baseline &&
+          (baseline.resolved !== false ||
+            baseline.failure !== "target_failed" ||
+            baseline.targetPassed !== false)
+        ) {
+          const outcome = baseline.resolved
+            ? "resolved"
+            : (baseline.failure ?? "unknown");
+          unexpected.push(
+            `${taskId} no-op did not fail the target test (${outcome})`,
+          );
+        }
         let patch: string;
         try {
           patch = await readPatch(task, { source: "reference" }, readFile);
         } catch {
-          const message = `Could not read reference patch for ${redact(task.id)}`;
+          const message = `Could not read reference patch for ${taskId}`;
           infrastructureError(message);
           unexpected.push(message);
           continue;
         }
         const reference = await attempt(task, patch, "reference");
-        if (reference && !reference.resolved)
-          unexpected.push(`${redact(task.id)} reference did not resolve`);
+        if (reference && reference.resolved !== true) {
+          unexpected.push(`${taskId} reference did not resolve`);
+        } else if (reference && reference.patchTouchedTests !== false) {
+          unexpected.push(`${taskId} reference patch touches protected paths`);
+        }
       }
       exitCode = unexpected.length ? 1 : 0;
     }
@@ -385,8 +437,10 @@ export async function main(
     if (database) {
       try {
         await database.close();
-      } catch {
-        infrastructureError("Could not close the database connection.");
+      } catch (error) {
+        infrastructureError(
+          `Could not close the database connection: ${safeReason(error)}`,
+        );
       }
     }
   }

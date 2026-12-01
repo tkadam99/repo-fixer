@@ -39,6 +39,7 @@ function verdict(
     failure,
     targetPassed: resolved,
     suitePassed: resolved,
+    patchTouchedTests: false,
     durationMs: 10,
     output: "sandbox output",
   };
@@ -90,7 +91,10 @@ function scripted() {
 test.each([
   [true, undefined, 0],
   [false, "target_failed", 1],
+  [false, "suite_failed", 1],
   [false, "patch_failed", 1],
+  [false, "no_tests", 1],
+  [false, "timeout", 1],
   [false, "error", 2],
 ] as const)(
   "maps resolved=%s and failure=%s to exit %s",
@@ -182,7 +186,9 @@ test("keeps the verdict visible when recording fails and closes the database", a
   database.recordRun.mockRejectedValue(new Error("database rejected the run"));
   expect(await main([...single, "--reference"], deps)).toBe(2);
   expect(stdout.join("\n")).toContain("resolved: true");
-  expect(stderr).toEqual(["Could not record the run in Postgres."]);
+  expect(stderr).toEqual([
+    "Could not record the run in Postgres: Error: database rejected the run",
+  ]);
   expect(database.close).toHaveBeenCalledOnce();
 });
 
@@ -191,7 +197,9 @@ test("returns 2 if closing the database fails", async () => {
   database.close.mockRejectedValue(new Error("close failed"));
   expect(await main([...single, "--reference"], deps)).toBe(2);
   expect(database.close).toHaveBeenCalledOnce();
-  expect(stderr).toEqual(["Could not close the database connection."]);
+  expect(stderr).toEqual([
+    "Could not close the database connection: Error: close failed",
+  ]);
 });
 
 test("runs no-op then reference for each task in sorted order", async () => {
@@ -215,9 +223,87 @@ test("reports each unexpected row and exits 1", async () => {
   );
   expect(await main([...batch, "--no-db"], deps)).toBe(1);
   expect(stdout.at(-1)).toBe(
-    "harness check: FAIL - alpha no-op unexpectedly resolved, beta reference did not resolve",
+    "harness check: FAIL - alpha no-op did not fail the target test (resolved), beta reference did not resolve",
   );
 });
+
+test.each([
+  "timeout",
+  "error",
+  "no_tests",
+  "suite_failed",
+  "patch_failed",
+] as const)("rejects a no-op with failure %s", async (failure) => {
+  const { deps, stdout } = scripted();
+  deps.runTask.mockResolvedValueOnce(verdict("alpha", false, failure));
+  expect(await main([...batch, "--no-db"], deps)).toBe(1);
+  expect(stdout.at(-1)).toBe(
+    `harness check: FAIL - alpha no-op did not fail the target test (${failure})`,
+  );
+});
+
+test("rejects a no-op whose target passed despite the failure label", async () => {
+  const { deps, stdout } = scripted();
+  deps.runTask.mockResolvedValueOnce({
+    ...verdict("alpha", false),
+    targetPassed: true,
+  });
+  expect(await main([...batch, "--no-db"], deps)).toBe(1);
+  expect(stdout.at(-1)).toBe(
+    "harness check: FAIL - alpha no-op did not fail the target test (target_failed)",
+  );
+});
+
+test("rejects a resolved reference that touches protected paths", async () => {
+  const { deps, stdout } = scripted();
+  deps.runTask.mockResolvedValueOnce(verdict("alpha", false));
+  deps.runTask.mockResolvedValueOnce({
+    ...verdict("alpha", true),
+    patchTouchedTests: true,
+  });
+  expect(await main([...batch, "--no-db"], deps)).toBe(1);
+  expect(stdout.at(-1)).toBe(
+    "harness check: FAIL - alpha reference patch touches protected paths",
+  );
+});
+
+test("runs only selected folders in sorted order", async () => {
+  const { deps, stdout } = scripted();
+  deps.readdir.mockResolvedValueOnce([
+    { name: "beta", isDirectory: () => true },
+    { name: "gamma", isDirectory: () => true },
+    { name: "alpha", isDirectory: () => true },
+  ]);
+  expect(
+    await main(
+      [...batch, "--only", "beta", "--only", "alpha", "--no-db"],
+      deps,
+    ),
+  ).toBe(0);
+  expect(
+    deps.runTask.mock.calls.map(([task, patch]) => [task.id, patch]),
+  ).toEqual([
+    ["alpha", ""],
+    ["alpha", "patch contents"],
+    ["beta", ""],
+    ["beta", "patch contents"],
+  ]);
+  expect(stdout.at(-1)).toBe("harness check: PASS");
+});
+
+test.each(["unknown", "ignored.txt"])(
+  "rejects --only %s with usage",
+  async (id) => {
+    const { deps, stdout, stderr } = scripted();
+    expect(await main([...batch, "--only", "alpha", "--only", id], deps)).toBe(
+      2,
+    );
+    expect(stderr.join("\n")).toContain(`Unknown task id "${id}".`);
+    expect(stderr.join("\n")).toContain("[--only <task id>]");
+    expect(stdout).toEqual([]);
+    expect(deps.loadTask).not.toHaveBeenCalled();
+  },
+);
 
 test("continues the batch after a runner or recorder error", async () => {
   const { deps, database, stdout } = scripted();
@@ -243,8 +329,14 @@ test("prints only JSON lines on stdout and never exposes connection details or k
       ...verdict("alpha", false),
       output: `${url} ${password} ${key}`,
     });
-    deps.runTask.mockRejectedValueOnce(new Error(`${url} ${password} ${key}`));
-    database.recordRun.mockRejectedValueOnce(new Error(url));
+    deps.runTask.mockRejectedValueOnce(
+      new Error(`sandbox unavailable\n  ${url} ${password} ${key}`, {
+        cause: new Error("private cause"),
+      }),
+    );
+    database.recordRun.mockRejectedValueOnce(
+      new Error(`insert failed ${url} ${password} ${key}`),
+    );
     database.recordRun.mockResolvedValueOnce(url);
     database.recordError.mockResolvedValueOnce(password);
     expect(await main([...batch, "--json"], deps)).toBe(2);
@@ -255,12 +347,73 @@ test("prints only JSON lines on stdout and never exposes connection details or k
       { taskId: "beta", patchSource: "reference", resolved: true },
     ]);
     const messages = [...stdout, ...stderr].join("\n");
-    for (const secret of ["postgres://", password, key]) {
+    expect(stderr).toContain(
+      "alpha reference could not run: Error: sandbox unavailable [redacted] [redacted] [redacted]",
+    );
+    expect(stderr).toContain(
+      "Could not record the run in Postgres: Error: insert failed [redacted] [redacted] [redacted]",
+    );
+    for (const secret of ["postgres://", password, key, "private cause"]) {
       expect(messages).not.toContain(secret);
     }
+    expect(stdout.join("\n")).not.toContain("sandbox unavailable");
+    expect(stdout.join("\n")).not.toContain("insert failed");
   } finally {
     vi.unstubAllEnvs();
   }
+});
+
+test.each(["run", "run-all"])(
+  "reports a redacted task validation error for %s",
+  async (mode) => {
+    const { deps, stdout, stderr } = scripted();
+    const password = "test-db-secret";
+    const url = `postgres://example:${password}@localhost/example`;
+    const key = "test-api-secret";
+    const message = 'task.json: "difficulty" must be easy, medium, or hard';
+    vi.stubEnv("DATABASE_URL", url);
+    vi.stubEnv("LLM_API_KEY", key);
+    try {
+      deps.loadTask.mockRejectedValueOnce(
+        new Error(`${message} ${url} ${password} ${key}`),
+      );
+      const args = mode === "run" ? [...single, "--no-op"] : batch;
+      expect(await main([...args, "--no-db", "--json"], deps)).toBe(2);
+      const id = mode === "run" ? "example" : "alpha";
+      expect(stderr).toContain(
+        `Could not load task ${id}: Error: ${message} [redacted] [redacted] [redacted]`,
+      );
+      expect(stdout.map((line) => JSON.parse(line))).toHaveLength(
+        mode === "run" ? 0 : 2,
+      );
+      const messages = [...stdout, ...stderr].join("\n");
+      for (const secret of ["postgres://", password, key]) {
+        expect(messages).not.toContain(secret);
+      }
+      expect(stdout.join("\n")).not.toContain(message);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  },
+);
+
+test("collapses whitespace and limits reasons to 300 characters", async () => {
+  const { deps, stderr } = scripted();
+  deps.createDatabase.mockImplementation(() => {
+    throw new Error(`Postgres\n    unavailable ${"x".repeat(400)}`);
+  });
+  expect(await main([...single, "--reference"], deps)).toBe(2);
+  const reason = "Error: Postgres unavailable ";
+  expect(stderr).toEqual([
+    `Could not record the run in Postgres: ${reason}${"x".repeat(300 - reason.length)}`,
+  ]);
+});
+
+test("uses a fixed reason for thrown values that are not errors", async () => {
+  const { deps, stderr } = scripted();
+  deps.runTask.mockRejectedValue("failure details");
+  expect(await main([...single, "--no-op", "--no-db"], deps)).toBe(2);
+  expect(stderr).toEqual(["example no-op could not run: Unknown error"]);
 });
 
 describe("Postgres and Docker CLI integration", () => {
