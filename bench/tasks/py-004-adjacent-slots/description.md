@@ -22,7 +22,7 @@ It is easy to count an equal endpoint as shared time when choosing the interval 
 
 ## The symptom
 
-`test_back_to_back_booking_is_allowed` expects bookings at 9:00–10:00, 10:00–11:00, and 8:00–9:00 to be accepted. The second call to `book` returns `False`, so the test stops before checking the third.
+`test_back_to_back_booking_is_allowed` expects bookings at 9:00-10:00, 10:00-11:00, and 8:00-9:00 to be accepted. The second call to `book` returns `False`, so the test stops before checking the third.
 
 `issue.md` tells the agent that the second meeting was rejected even though it started when the first meeting ended.
 
