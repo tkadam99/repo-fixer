@@ -1,0 +1,10 @@
+{
+  "id": "py-012-stale-stock",
+  "language": "python",
+  "category": "cross-file-key",
+  "difficulty": "hard",
+  "split": "heldout",
+  "testCommand": ["pytest", "-q", "--noconftest"],
+  "targetTest": "tests/test_store.py::test_stock_added_with_spaces_is_found_by_clean_sku",
+  "restorePaths": ["tests", "pytest.ini"]
+}

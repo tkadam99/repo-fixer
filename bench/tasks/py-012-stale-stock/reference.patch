@@ -1,0 +1,13 @@
+diff --git a/src/store.py b/src/store.py
+index f83f7d8..c6d6a28 100644
+--- a/src/store.py
++++ b/src/store.py
+@@ -6,7 +6,7 @@ class Store:
+         self.levels: dict[str, int] = {}
+ 
+     def add_stock(self, sku: str, qty: int) -> None:
+-        key = sku
++        key = normalize_sku(sku)
+         if qty <= 0:
+             raise ValueError("quantity must be positive")
+ 
