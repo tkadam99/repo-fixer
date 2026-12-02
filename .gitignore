@@ -8,3 +8,5 @@ __pycache__/
 .pytest_cache/
 AGENTS.md
 docs/
+fix-issue-*.patch
+fix-issue-*.patch
