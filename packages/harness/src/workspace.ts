@@ -5,6 +5,8 @@ import { basename, dirname, join, posix, resolve, win32 } from "node:path";
 import type { LoadedTask } from "./task.js";
 
 export interface PrepareOptions {
+  /** Copy this workspace while restoring protected paths from the task repository. */
+  sourceDir?: string;
   tmpRoot?: string;
   gitTimeoutMs?: number;
   maxPatchBytes?: number;
@@ -300,6 +302,7 @@ export async function prepareWorkspace(
   task: LoadedTask,
   patch: string,
   {
+    sourceDir = task.repoDir,
     tmpRoot = tmpdir(),
     gitTimeoutMs = 30_000,
     maxPatchBytes = 1_048_576,
@@ -310,12 +313,12 @@ export async function prepareWorkspace(
   const cleanup = () => rm(rootDir, { recursive: true, force: true });
 
   try {
-    if (!(await lstat(task.repoDir)).isDirectory()) {
+    if (!(await lstat(sourceDir)).isDirectory()) {
       throw new Error(
         "Task repository must be a directory without a symlink at its root",
       );
     }
-    await cp(task.repoDir, workspaceDir, copyOptions);
+    await cp(sourceDir, workspaceDir, copyOptions);
     const result = await applyPatch(
       patch,
       workspaceDir,

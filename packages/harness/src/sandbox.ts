@@ -15,6 +15,7 @@ export interface SandboxOptions {
   containerLabel?: string;
   /** Maximum captured characters per stream. Defaults to 20,000. */
   maxOutputChars?: number;
+  captureTail?: boolean;
 }
 
 export interface SandboxResult {
@@ -66,6 +67,7 @@ export async function runInSandbox({
   pidsLimit,
   containerLabel,
   maxOutputChars = 20_000,
+  captureTail = false,
 }: SandboxOptions): Promise<SandboxResult> {
   const image = images.get(language);
   if (!image || !workspaceDir || !command[0]) {
@@ -138,11 +140,17 @@ export async function runInSandbox({
 
   let stdout = "";
   let stderr = "";
+  function capture(current: string, chunk: string): string {
+    if (captureTail && maxOutputChars > 0) {
+      return (current + chunk).slice(-maxOutputChars);
+    }
+    return current + chunk.slice(0, maxOutputChars - current.length);
+  }
   child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
-    stdout += chunk.slice(0, maxOutputChars - stdout.length);
+    stdout = capture(stdout, chunk);
   });
   child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
-    stderr += chunk.slice(0, maxOutputChars - stderr.length);
+    stderr = capture(stderr, chunk);
   });
 
   let closed = false;

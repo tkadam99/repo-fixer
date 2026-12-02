@@ -17,6 +17,14 @@ export const prompts = {
       finish,
     ].join("\n"),
   },
+  v3: {
+    version: "v3",
+    text: [
+      ...instructions,
+      "After editing, call run_tests to check your change, and fix any failures it reports.",
+      finish,
+    ].join("\n"),
+  },
 };
 
 export const defaultPrompt = prompts.v1;

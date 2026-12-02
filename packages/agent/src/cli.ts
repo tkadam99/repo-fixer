@@ -29,8 +29,8 @@ export interface CliDeps {
 
 const bench = fileURLToPath(new URL("../../../bench/tasks/", import.meta.url));
 const usage = [
-  "Usage: agent run --task <id> [--prompt v1|v2] [--round-warning] [--max-rounds N] [--namespace X] [--no-db] [--allow-held-out] [--json]",
-  "       agent run-dev [--prompt v1|v2] [--round-warning] [--namespace X] [--no-db] [--json]",
+  "Usage: agent run --task <id> [--prompt v1|v2|v3] [--round-warning] [--run-tests] [--max-rounds N] [--namespace X] [--no-db] [--allow-held-out] [--json]",
+  "       agent run-dev [--prompt v1|v2|v3] [--round-warning] [--run-tests] [--namespace X] [--no-db] [--json]",
 ].join("\n");
 
 function parseCommand(args: string[]) {
@@ -40,6 +40,7 @@ function parseCommand(args: string[]) {
   const shared = {
     prompt: { type: "string" },
     "round-warning": { type: "boolean" },
+    "run-tests": { type: "boolean" },
     namespace: { type: "string" },
     "no-db": { type: "boolean" },
     json: { type: "boolean" },
@@ -85,6 +86,7 @@ function parseCommand(args: string[]) {
     maxRounds,
     prompt: getPrompt(values.prompt ?? "v1"),
     roundWarning: values["round-warning"] ?? false,
+    runTests: values["run-tests"] ?? false,
     namespace: values.namespace ?? "agent",
     noDb: values["no-db"] ?? false,
     allowHeldOut: values["allow-held-out"] ?? false,
@@ -128,7 +130,7 @@ export async function main(
   let db: Database | undefined;
   let exitCode = 0;
   const model = process.env.LLM_MODEL?.trim() ?? "";
-  const { maxRounds, prompt, roundWarning, namespace } = options;
+  const { maxRounds, prompt, roundWarning, runTests, namespace } = options;
 
   async function evaluate(task: LoadedTask, llm: LlmClient): Promise<number> {
     let result: AgentResult | undefined;
@@ -136,7 +138,14 @@ export async function main(
     let runId: string | undefined;
     let failed = false;
     try {
-      result = await run({ task, llm, prompt, roundWarning, maxRounds });
+      result = await run({
+        task,
+        llm,
+        prompt,
+        roundWarning,
+        runTests,
+        maxRounds,
+      });
       if (result.stopReason === "llm_error") {
         stderr(`Model request failed for ${safeLine(task.id)}.`);
       }

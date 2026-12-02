@@ -12,6 +12,7 @@ const config = {
   maxRounds: 12,
   maxConsecutiveToolErrors: 6,
   roundWarning: false,
+  runTests: false,
 };
 const result: AgentResult = {
   patch: "candidate patch",
@@ -209,7 +210,7 @@ test("treats usage errors and grader infrastructure verdicts as exit 2", async (
   for (const argv of [
     [],
     ["run"],
-    [...single, "--prompt", "v3"],
+    [...single, "--prompt", "v4"],
     [...single, "--max-rounds", "0"],
   ]) {
     expect(await main(argv, deps)).toBe(2);
@@ -221,6 +222,27 @@ test("treats usage errors and grader infrastructure verdicts as exit 2", async (
   });
   expect(await main([...single, "--no-db"], deps)).toBe(2);
 });
+
+test.for([single, ["run-dev"]])(
+  "passes --run-tests through and records the setting for %j",
+  async (args) => {
+    const { deps, db } = fixture();
+    const enabledConfig = { ...config, runTests: true };
+    deps.runAgent.mockResolvedValue({ ...result, config: enabledConfig });
+    expect(await main([...args, "--prompt", "v3", "--run-tests"], deps)).toBe(
+      0,
+    );
+    for (const [options] of deps.runAgent.mock.calls) {
+      expect(options).toMatchObject({
+        runTests: true,
+        prompt: { version: "v3" },
+      });
+    }
+    for (const [, , meta] of db.recordRun.mock.calls) {
+      expect(meta?.config).toEqual(enabledConfig);
+    }
+  },
+);
 
 test("grades and records a partial patch after an LLM failure, then exits 2", async () => {
   const { deps, db, stderr } = fixture();

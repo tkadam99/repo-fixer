@@ -24,6 +24,7 @@ export interface ToolboxOptions {
   workspaceDir: string;
   protectedPaths: readonly string[];
   limits?: Partial<ToolboxLimits>;
+  runTests?: () => Promise<string>;
 }
 
 export interface ToolResult {
@@ -75,6 +76,11 @@ const tools = {
     description: "Submit the current changes.",
     fields: { summary: "optionalString" },
   },
+  run_tests: {
+    description:
+      "Run the project's test suite on your current changes and return the pytest output.",
+    fields: {},
+  },
 } as const;
 
 type ToolName = keyof typeof tools;
@@ -96,8 +102,11 @@ type Arguments<Name extends ToolName> = {
 class ToolError extends Error {}
 class UnreadableTextError extends ToolError {}
 
-function definitions(): ToolDef[] {
-  return (Object.keys(tools) as ToolName[]).map((name) => {
+function definitions(includeRunTests: boolean): ToolDef[] {
+  const names = (Object.keys(tools) as ToolName[]).filter(
+    (name) => name !== "run_tests" || includeRunTests,
+  );
+  return names.map((name) => {
     const { description, fields } = tools[name];
     const entries = Object.entries(fields);
     return {
@@ -331,6 +340,7 @@ export function createToolbox({
   workspaceDir,
   protectedPaths,
   limits,
+  runTests,
 }: ToolboxOptions): Toolbox {
   const root = resolve(workspaceDir);
   const maximum = { ...defaults, ...limits };
@@ -346,6 +356,7 @@ export function createToolbox({
     pathParts(path).map(comparisonSegment),
   );
   const edited = new Set<string>();
+  let testRuns = 0;
 
   let hostPatterns: Promise<RegExp[]> | undefined;
 
@@ -364,10 +375,11 @@ export function createToolbox({
     );
   }
 
-  function capOutput(text: string): string {
-    return text.length <= maximum.maxOutputChars
-      ? text
-      : text.slice(0, maximum.maxOutputChars - truncated.length) + truncated;
+  function capOutput(text: string, keepTail = false): string {
+    if (text.length <= maximum.maxOutputChars) return text;
+    const available = maximum.maxOutputChars - truncated.length;
+    if (keepTail) return truncated + text.slice(text.length - available);
+    return text.slice(0, available) + truncated;
   }
 
   function checkPath(parts: string[], editing: boolean) {
@@ -501,6 +513,16 @@ export function createToolbox({
       content: "submitted",
       submitted: summary,
     }),
+    async run_tests() {
+      if (!runTests) throw new ToolError("Unknown tool.");
+      if (testRuns >= 4) throw new ToolError("run_tests limit reached.");
+      testRuns += 1;
+      try {
+        return await runTests();
+      } catch {
+        throw new ToolError("Could not run tests.");
+      }
+    },
   };
 
   async function invoke<Name extends ToolName>(name: Name, args: unknown) {
@@ -511,7 +533,7 @@ export function createToolbox({
   }
 
   return {
-    definitions: definitions(),
+    definitions: definitions(runTests !== undefined),
     editedFiles: () => [...edited],
     async execute(call) {
       try {
@@ -521,12 +543,18 @@ export function createToolbox({
             : call.parseError;
           throw new ToolError(`Invalid tool arguments: ${detail}`);
         }
-        if (!Object.hasOwn(handlers, call.name))
+        if (
+          !Object.hasOwn(handlers, call.name) ||
+          (call.name === "run_tests" && !runTests)
+        )
           throw new ToolError("Unknown tool.");
         const result = await invoke(call.name as ToolName, call.arguments);
         return typeof result === "string"
           ? {
-              content: capOutput(await redactHostPaths(result)),
+              content: capOutput(
+                await redactHostPaths(result),
+                call.name === "run_tests",
+              ),
               isError: false,
             }
           : {

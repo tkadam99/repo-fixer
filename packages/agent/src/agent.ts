@@ -1,4 +1,5 @@
 import { readdir, readFile } from "node:fs/promises";
+import { runWorkspaceSuite } from "@repo-fixer/harness";
 import type { LoadedTask } from "@repo-fixer/harness";
 import type { LlmClient, Message, ToolCall } from "@repo-fixer/llm";
 import { defaultPrompt } from "./prompts.js";
@@ -37,6 +38,7 @@ export interface AgentOptions {
   maxRounds?: number; // default 12
   maxConsecutiveToolErrors?: number; // default 6
   roundWarning?: boolean;
+  runTests?: boolean;
   tmpRoot?: string;
 }
 
@@ -54,6 +56,7 @@ export interface AgentResult {
     maxRounds: number;
     maxConsecutiveToolErrors: number;
     roundWarning: boolean;
+    runTests: boolean;
   };
   errorMessage?: string;
 }
@@ -115,15 +118,20 @@ export async function runAgent(options: AgentOptions): Promise<AgentResult> {
     maxRounds = DEFAULT_MAX_ROUNDS,
     maxConsecutiveToolErrors = DEFAULT_MAX_CONSECUTIVE_TOOL_ERRORS,
     roundWarning = false,
+    runTests = false,
     tmpRoot,
   } = options;
 
   let session: Session | undefined;
   try {
     session = await openSession(task, { tmpRoot });
+    const { workspaceDir } = session;
     const toolbox = createToolbox({
-      workspaceDir: session.workspaceDir,
+      workspaceDir,
       protectedPaths: task.restorePaths,
+      ...(runTests && {
+        runTests: () => runWorkspaceSuite(task, workspaceDir, { tmpRoot }),
+      }),
     });
 
     const [issueText, topLevel] = await Promise.all([
@@ -279,7 +287,7 @@ export async function runAgent(options: AgentOptions): Promise<AgentResult> {
       cachedCalls,
       steps,
       promptVersion: prompt.version,
-      config: { maxRounds, maxConsecutiveToolErrors, roundWarning },
+      config: { maxRounds, maxConsecutiveToolErrors, roundWarning, runTests },
       ...(errorMessage ? { errorMessage } : {}),
     };
   } finally {

@@ -32,6 +32,24 @@ afterEach(() => {
   spawnMock.mockReset();
 });
 
+test("captures the end of both streams when tail capture is requested", async () => {
+  const child = mockChild();
+  const result = runInSandbox({
+    ...options,
+    maxOutputChars: 4,
+    captureTail: true,
+  });
+  child.stdout.write("abc");
+  child.stdout.write("def");
+  child.stderr.write("abcdef");
+  child.emit("close", 1);
+  await expect(result).resolves.toMatchObject({
+    stdout: "cdef",
+    stderr: "cdef",
+    exitCode: 1,
+  });
+});
+
 test("runs Docker with isolation limits and captures capped output from both streams", async () => {
   const child = mockChild();
   const result = runInSandbox({ ...options, maxOutputChars: 4 });

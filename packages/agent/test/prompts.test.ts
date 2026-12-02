@@ -24,10 +24,20 @@ test("adds only the test-reading instruction before the final line in v2", () =>
   expect(prompts.v2).toEqual({ version: "v2", text: lines.join("\n") });
 });
 
-test.each(["v1", "v2"] as const)("looks up the %s prompt", (version) => {
+test("adds only the test-running instruction before the final line in v3", () => {
+  const lines = v1Text.split("\n");
+  lines.splice(
+    -1,
+    0,
+    "After editing, call run_tests to check your change, and fix any failures it reports.",
+  );
+  expect(prompts.v3).toEqual({ version: "v3", text: lines.join("\n") });
+});
+
+test.each(["v1", "v2", "v3"] as const)("looks up the %s prompt", (version) => {
   expect(getPrompt(version)).toBe(prompts[version]);
 });
 
 test("rejects an unknown version with the fixed error message", () => {
-  expect(() => getPrompt("v3")).toThrow(/^Unknown prompt version "v3"$/);
+  expect(() => getPrompt("v4")).toThrow(/^Unknown prompt version "v4"$/);
 });

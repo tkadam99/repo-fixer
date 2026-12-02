@@ -3,13 +3,17 @@ import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadTask, runTask } from "@repo-fixer/harness";
+import { loadTask, runTask, runWorkspaceSuite } from "@repo-fixer/harness";
 import type { LoadedTask } from "@repo-fixer/harness";
 import type { CompleteResponse, LlmClient, ToolCall } from "@repo-fixer/llm";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { defaultPrompt, runAgent, startSession } from "../src/index.js";
 
 vi.setConfig({ testTimeout: 60_000 });
+vi.mock(import("@repo-fixer/harness"), async (importOriginal) => {
+  const original = await importOriginal();
+  return { ...original, runWorkspaceSuite: vi.fn(original.runWorkspaceSuite) };
+});
 
 let tmpRoot: string;
 
@@ -241,6 +245,7 @@ test.each([4, 6])(
       maxRounds: 12,
       maxConsecutiveToolErrors: 6,
       roundWarning: false,
+      runTests: false,
     });
     if (count === 4) {
       expect(result).toMatchObject({ stopReason: "submitted", rounds: 2 });
@@ -278,6 +283,7 @@ test.each([true, false])(
       maxRounds: 3,
       maxConsecutiveToolErrors: 8,
       roundWarning,
+      runTests: false,
     });
     const warningMessage = { role: "user", content: warning };
     for (const request of llm.requests.slice(0, 2)) {
@@ -410,6 +416,92 @@ function pythonSandboxAvailable(): Promise<boolean> {
     child.once("close", (code) => resolve(code === 0));
   });
 }
+
+test.each([true, false])(
+  "only invokes the suite callback when runTests is %s",
+  async (runTests) => {
+    const task = await fixture();
+    const suite = vi.mocked(runWorkspaceSuite);
+    suite.mockClear();
+    if (runTests) suite.mockResolvedValueOnce("1 passed");
+    const llm = scriptedClient(
+      completion([tool("suite", "run_tests")]),
+      completion([submit]),
+    );
+    const result = await runAgent({ task, llm, tmpRoot, runTests });
+    expect(result.config.runTests).toBe(runTests);
+    expect(
+      llm.requests[0].tools
+        ?.map((definition) => definition.name)
+        .includes("run_tests"),
+    ).toBe(runTests);
+    expect(result.steps[0].toolResults[0]).toMatchObject(
+      runTests
+        ? { isError: false, content: "1 passed" }
+        : { isError: true, content: "Unknown tool." },
+    );
+    if (runTests) {
+      expect(suite).toHaveBeenCalledExactlyOnceWith(
+        task,
+        expect.stringContaining("repo-fixer-ws-"),
+        { tmpRoot },
+      );
+    } else {
+      expect(suite).not.toHaveBeenCalled();
+    }
+  },
+);
+
+test("run_tests sees the py-003 failure with original tests and pytest configuration", async ({
+  skip,
+}) => {
+  if (!(await pythonSandboxAvailable())) {
+    const reason =
+      "Agent run_tests integration skipped: Docker or repo-fixer-python image unavailable.";
+    process.stderr.write(`${reason}\n`);
+    skip(reason);
+  }
+  const task = await loadTask(
+    fileURLToPath(
+      new URL("../../../bench/tasks/py-003-null-email/", import.meta.url),
+    ),
+  );
+  const llm = scriptedClient(
+    completion([tool("suite", "run_tests")]),
+    completion([submit]),
+  );
+  const result = await runAgent({
+    task,
+    llm,
+    tmpRoot,
+    runTests: true,
+    startSession: async (loaded, options) => {
+      const session = await startSession(loaded, options);
+      try {
+        await Promise.all([
+          writeFile(
+            join(session.workspaceDir, "tests/test_cleaning.py"),
+            "def test_replacement():\n    assert True\n",
+          ),
+          writeFile(
+            join(session.workspaceDir, "pytest.ini"),
+            `[pytest]\npythonpath = .\naddopts = --deselect ${task.targetTest}\n`,
+          ),
+        ]);
+        return session;
+      } catch (error) {
+        await session.cleanup();
+        throw error;
+      }
+    },
+  });
+  expect(result.stopReason).toBe("submitted");
+  const suite = result.steps[0].toolResults[0];
+  expect(suite.isError).toBe(false);
+  const output = llm.requests[1].messages.at(-1)?.content;
+  expect(output).toContain("1 failed, 9 passed");
+  expect(output).toContain("test_null_email_is_blank");
+});
 
 test("resolves real pagination with the patch from a scripted agent edit", async ({
   skip,

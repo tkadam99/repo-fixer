@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ToolCall } from "@repo-fixer/llm";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { createToolbox } from "../src/index.js";
 import type { ToolboxLimits } from "../src/index.js";
 
@@ -72,6 +72,86 @@ test("describes all five tools with closed object schemas", () => {
     });
   }
   expect(definitions[1].parameters.required).toEqual(["path"]);
+});
+
+test("only exposes run_tests when configured and accepts no arguments", async () => {
+  expect(await toolbox().execute(call("run_tests"))).toEqual({
+    isError: true,
+    content: "Unknown tool.",
+  });
+  const runTests = vi.fn(async () => "1 passed");
+  const tools = createToolbox({ workspaceDir, protectedPaths: [], runTests });
+  expect(tools.definitions).toHaveLength(6);
+  expect(tools.definitions.at(-1)).toEqual({
+    name: "run_tests",
+    description:
+      "Run the project's test suite on your current changes and return the pytest output.",
+    parameters: {
+      type: "object",
+      properties: {},
+      required: [],
+      additionalProperties: false,
+    },
+  });
+  expect(await tools.execute(call("run_tests", { command: "pytest" }))).toEqual(
+    {
+      isError: true,
+      content: "Invalid tool arguments.",
+    },
+  );
+  expect(runTests).not.toHaveBeenCalled();
+  expect(await tools.execute(call("run_tests"))).toEqual({
+    isError: false,
+    content: "1 passed",
+  });
+});
+
+test("allows four suite calls and refuses the fifth", async () => {
+  const runTests = vi.fn(async () => "1 passed");
+  const tools = createToolbox({ workspaceDir, protectedPaths: [], runTests });
+  for (let i = 0; i < 4; i++) {
+    expect(await tools.execute(call("run_tests"))).toEqual({
+      isError: false,
+      content: "1 passed",
+    });
+  }
+  expect(await tools.execute(call("run_tests"))).toEqual({
+    isError: true,
+    content: "run_tests limit reached.",
+  });
+  expect(runTests).toHaveBeenCalledTimes(4);
+});
+
+test("reports a fixed message when the suite callback throws", async () => {
+  const tools = createToolbox({
+    workspaceDir,
+    protectedPaths: [],
+    runTests: async () => {
+      throw new Error(`Private diagnostic: ${workspaceDir}`);
+    },
+  });
+  expect(await tools.execute(call("run_tests"))).toEqual({
+    isError: true,
+    content: "Could not run tests.",
+  });
+});
+
+test("redacts host paths and keeps the tail of suite output", async () => {
+  const tools = createToolbox({
+    workspaceDir,
+    protectedPaths: [],
+    limits: { maxOutputChars: 48 },
+    runTests: async () =>
+      `${"initial output ".repeat(10)}\n${workspaceDir}\n1 failed, 9 passed`,
+  });
+  const result = await tools.execute(call("run_tests"));
+  expect(result.isError).toBe(false);
+  expect(result.content).toHaveLength(48);
+  expect(result.content).toMatch(
+    /^\[truncated\].*\[path redacted\]\n1 failed, 9 passed$/s,
+  );
+  expect(result.content).not.toContain(workspaceDir);
+  expect(result.content).not.toContain("initial output");
 });
 
 test("lists sorted entries with directory markers and skips ignored directories", async () => {

@@ -18,6 +18,14 @@ export interface RunTaskOptions {
 
 export type TaskRunResult = RunResult;
 
+const sandboxDefaults = {
+  timeoutMs: 60_000,
+  memoryMb: 256,
+  cpus: 1,
+  pidsLimit: 64,
+  maxOutputChars: 4_000,
+};
+
 export function targetCommand(task: LoadedTask): string[] {
   if (task.language === "javascript") {
     throw new Error("JavaScript target selection is not implemented yet");
@@ -57,6 +65,34 @@ function outputTail({ stdout, stderr }: SandboxResult, limit: number): string {
   return output.slice(Math.max(0, output.length - limit));
 }
 
+export async function runWorkspaceSuite(
+  task: LoadedTask,
+  workspaceDir: string,
+  { tmpRoot }: Pick<RunTaskOptions, "tmpRoot"> = {},
+): Promise<string> {
+  const snapshot = await prepareWorkspace(task, "", {
+    sourceDir: workspaceDir,
+    tmpRoot,
+  });
+  try {
+    const result = await runInSandbox({
+      ...sandboxDefaults,
+      workspaceDir: snapshot.workspaceDir,
+      language: task.language,
+      command: task.testCommand,
+      captureTail: true,
+    });
+    const outcome = classify(result);
+    if (outcome === "error") throw new Error("Test suite could not run.");
+    const output = result.stdout + result.stderr;
+    if (outcome === "timeout")
+      return [output, "Test suite timed out."].filter(Boolean).join("\n");
+    return output;
+  } finally {
+    await snapshot.cleanup();
+  }
+}
+
 export async function runTask(
   task: LoadedTask,
   patch: string,
@@ -64,12 +100,12 @@ export async function runTask(
     sandbox = runInSandbox,
     prepare = prepareWorkspace,
     tmpRoot,
-    timeoutMs = 60_000,
-    memoryMb = 256,
-    cpus = 1,
-    pidsLimit = 64,
+    timeoutMs = sandboxDefaults.timeoutMs,
+    memoryMb = sandboxDefaults.memoryMb,
+    cpus = sandboxDefaults.cpus,
+    pidsLimit = sandboxDefaults.pidsLimit,
     containerLabel,
-    maxOutputChars = 4_000,
+    maxOutputChars = sandboxDefaults.maxOutputChars,
   }: RunTaskOptions = {},
 ): Promise<TaskRunResult> {
   const command = targetCommand(task);
