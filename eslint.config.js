@@ -3,7 +3,14 @@ import { defineConfig } from "eslint/config";
 import tseslint from "typescript-eslint";
 
 export default defineConfig(
-  { ignores: ["**/dist/", "**/cache/", "**/coverage/"] },
+  {
+    ignores: [
+      "**/dist/",
+      "**/cache/",
+      "**/coverage/",
+      "packages/mcp-server/bundle/",
+    ],
+  },
   js.configs.recommended,
   tseslint.configs.recommended,
 );

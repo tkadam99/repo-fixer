@@ -1,5 +1,6 @@
 node_modules/
 dist/
+/packages/mcp-server/bundle/
 .env
 cache/
 coverage/

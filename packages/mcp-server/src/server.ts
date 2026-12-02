@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import {
   CallToolRequestSchema,
@@ -5,6 +6,10 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { createToolbox } from "@repo-fixer/tools";
 import { z } from "zod";
+
+const { version } = JSON.parse(
+  await readFile(new URL("../package.json", import.meta.url), "utf8"),
+) as { version: string };
 
 const string = z.string();
 const line = z.int().min(1).optional();
@@ -44,7 +49,7 @@ export function createRepositoryServer({
   runTests,
 }: ServerOptions) {
   const server = new Server(
-    { name: "repo-fixer", version: "0.0.0" },
+    { name: "repo-fixer", version },
     { capabilities: { tools: {} } },
   );
   const toolbox = createToolbox({

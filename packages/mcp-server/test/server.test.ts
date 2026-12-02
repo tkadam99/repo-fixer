@@ -391,6 +391,20 @@ describe("compiled CLI", () => {
     }
   });
 
+  test("reports the package version in the initialize handshake", async () => {
+    const { version } = JSON.parse(
+      await readFile(new URL("../package.json", import.meta.url), "utf8"),
+    ) as { version: string };
+    const client = new Client({ name: "stdio-version-test", version: "0" });
+    const transport = new StdioClientTransport({
+      command: process.execPath,
+      args: [bin, "--root", root],
+    });
+    cleanups.push(() => client.close());
+    await client.connect(transport);
+    expect(client.getServerVersion()?.version).toBe(version);
+  }, 15_000);
+
   test("uses the stdio protocol without leaking startup or child output", async () => {
     await writeFile(
       join(root, "say hello.cjs"),

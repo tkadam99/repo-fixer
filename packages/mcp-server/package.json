@@ -1,17 +1,50 @@
 {
-  "name": "@repo-fixer/mcp-server",
-  "version": "0.0.0",
-  "private": true,
+  "name": "@tkadam99/repo-fixer-mcp",
+  "version": "0.1.0",
+  "description": "A local MCP server for reading, searching, and editing files in a repository.",
   "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/tkadam99/repo-fixer",
+    "directory": "packages/mcp-server"
+  },
+  "homepage": "https://github.com/tkadam99/repo-fixer/tree/main/packages/mcp-server#readme",
+  "bugs": {
+    "url": "https://github.com/tkadam99/repo-fixer/issues"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "code",
+    "repository",
+    "agent"
+  ],
+  "engines": {
+    "node": "^20.19.0 || ^22.13.0 || >=24"
+  },
   "bin": {
-    "repo-fixer-mcp": "./dist/bin.js"
+    "repo-fixer-mcp": "bundle/bin.js"
+  },
+  "files": [
+    "bundle",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json"
+    "build": "tsc -p tsconfig.json",
+    "bundle": "node scripts/bundle.mjs",
+    "prepublishOnly": "npm --prefix ../.. run build && npm run bundle && node scripts/smoke-bundle.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
-    "@repo-fixer/tools": "0.0.0",
     "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@repo-fixer/tools": "0.0.0",
+    "esbuild": "0.28.2"
   }
 }
