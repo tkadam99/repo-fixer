@@ -22,7 +22,7 @@ import { recordAgentRun, redactJson } from "./record.js";
 import { createRedactor, redactTask, safeReason } from "./redact.js";
 
 export const fixIssueUsage =
-  "       agent fix-issue --issue <GitHub issue URL> [--tools direct|mcp] [--prompt v1|v2|v3] [--run-tests|--no-run-tests] [--max-rounds N] [--open-pr] [--allow-closed] [--base <branch>] [--namespace X] [--no-db] [--json]";
+  "       agent fix-issue --issue <GitHub issue URL> [--tools direct|mcp] [--prompt v1|v2|v3] [--run-tests|--no-run-tests] [--max-rounds N] [--open-pr] [--allow-closed] [--allow-new-files] [--base <branch>] [--namespace X] [--no-db] [--json]";
 
 function parseFixIssue(args: string[], token: string | undefined) {
   const { values } = parseArgs({
@@ -36,6 +36,7 @@ function parseFixIssue(args: string[], token: string | undefined) {
       "max-rounds": { type: "string", default: "12" },
       "open-pr": { type: "boolean", default: false },
       "allow-closed": { type: "boolean", default: false },
+      "allow-new-files": { type: "boolean", default: false },
       base: { type: "string" },
       namespace: { type: "string", default: "fix-issue" },
       "no-db": { type: "boolean", default: false },
@@ -264,7 +265,9 @@ export async function runFixIssue(
         throw new Error(
           "The patch contains text that matches secret redaction rules.",
         );
-      await applyAndCheckIssuePatch(repoDir, result.patch);
+      await applyAndCheckIssuePatch(repoDir, result.patch, {
+        allowNewFiles: values["allow-new-files"],
+      });
     } catch (error) {
       const reason = safeReason(error, redact);
       await record(failed(reason));

@@ -6,6 +6,47 @@ import { join } from "node:path";
 const protectedNames =
   /^(?:conftest\.py|test_.*\.py|.*_test\.py|pytest\.ini|pyproject\.toml|setup\.cfg|tox\.ini|jenkinsfile(?:\..*)?|(?:ci|azure-pipelines|bitbucket-pipelines|appveyor|buildspec|cloudbuild)\.ya?ml)$/i;
 
+const dangerousPatterns: [string, RegExp][] = [
+  ["os.system", /\bos\s*\.\s*system\b/],
+  ["os.popen", /\bos\s*\.\s*popen\b/],
+  ["os.exec*", /\bos\s*\.\s*exec\w*\b/],
+  ["subprocess", /\bsubprocess\b/],
+  ["eval(", /(?<!\.\s*|\w)eval\s*\(/],
+  ["exec(", /(?<!\.\s*|\w)exec\s*\(/],
+  ["compile(", /(?<!\.\s*|\w)compile\s*\(/],
+  ["__import__", /\b__import__\b/],
+  ["importlib", /\bimportlib\b/],
+  ["socket", /\bsocket\b/],
+  ["urllib", /\burllib\b/],
+  ["requests", /\brequests\b/],
+  ["http.client", /\bhttp\s*\.\s*client\b/],
+  ["ftplib", /\bftplib\b/],
+  ["smtplib", /\bsmtplib\b/],
+  ["ctypes", /\bctypes\b/],
+  ["pickle.loads", /\bpickle\s*\.\s*loads\b/],
+  ["base64.b64decode", /\bbase64\s*\.\s*b64decode\b/],
+  [
+    "open (write or append mode)",
+    /(?:\bopen\s*\((?:[^()]|\([^()]*\))*?,\s*(?:mode\s*=\s*)?|\bopen\s*\(\s*mode\s*=\s*|\.\s*open\s*\(\s*)(['"])(?:[wax][bt+]*|r[bt]*\+[bt]*)\1/,
+  ],
+];
+
+function checkAddedLines(diff: string) {
+  let inHunk = false;
+  for (const line of diff.split("\n")) {
+    if (line.startsWith("diff --git ")) inHunk = false;
+    if (line.startsWith("@@ ")) inHunk = true;
+    if (!inHunk || !line.startsWith("+")) continue;
+    const matched = dangerousPatterns.find(([, pattern]) =>
+      pattern.test(line.slice(1)),
+    );
+    if (matched)
+      throw new Error(
+        "The patch adds a call that looks dangerous: " + matched[0] + ".",
+      );
+  }
+}
+
 function segments(path: string): string[] {
   return path
     .split(/[\\/]/)
@@ -155,6 +196,7 @@ const patchError = "The candidate patch could not be applied.";
 export async function applyAndCheckIssuePatch(
   directory: string,
   patch: string,
+  { allowNewFiles = false }: { allowNewFiles?: boolean } = {},
 ) {
   if (/^(?:GIT binary patch|Binary files .+ differ)\r?$/m.test(patch))
     throw new Error("The patch contains a binary or non-text file.");
@@ -170,23 +212,29 @@ export async function applyAndCheckIssuePatch(
     "--no-ext-diff",
     "--no-textconv",
     "--no-renames",
-    "-z",
   ];
-  const entries = (await git(directory, [...diff, "--raw"], options)).split(
-    "\0",
-  );
+  const entries = (
+    await git(directory, [...diff, "--raw", "-z"], options)
+  ).split("\0");
+  let additions = false;
+  let deletions = false;
   for (let index = 0; index + 1 < entries.length; index += 2) {
     const path = entries[index + 1];
     if (protectedPath(path))
       throw new Error("The patch touches a protected or hidden path.");
-    if (
-      !/^:(?:000000|100644|100755) (?:000000|100644|100755) /.test(
-        entries[index],
-      )
-    )
-      throw new Error("The patch contains a non-regular file.");
+    const modes = /^:(000000|100644|100755) (000000|100644|100755) /.exec(
+      entries[index],
+    );
+    if (!modes) throw new Error("The patch contains a non-regular file.");
+    additions ||= modes[1] === "000000";
+    deletions ||= modes[2] === "000000";
   }
-  const counts = (await git(directory, [...diff, "--numstat"], options))
+  if (deletions) throw new Error("The patch deletes a file.");
+  if (additions && !allowNewFiles)
+    throw new Error(
+      "The patch adds a file. Use --allow-new-files to allow additions.",
+    );
+  const counts = (await git(directory, [...diff, "--numstat", "-z"], options))
     .split("\0")
     .filter(Boolean);
   let lines = 0;
@@ -195,23 +243,23 @@ export async function applyAndCheckIssuePatch(
     if (!match)
       throw new Error("The patch contains a binary or non-text file.");
     const path = join(directory, match[3]);
-    const info = await lstat(path).catch((error: unknown) => {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-    });
-    if (info) {
-      const data = await readFile(path);
-      try {
-        if (data.includes(0)) throw new Error();
-        new TextDecoder("utf-8", { fatal: true }).decode(data);
-      } catch {
-        throw new Error("The patch contains a binary or non-text file.");
-      }
+    if (!(await lstat(path)).isFile())
+      throw new Error("The patch contains a non-regular file.");
+    const data = await readFile(path);
+    try {
+      if (data.includes(0)) throw new Error();
+      new TextDecoder("utf-8", { fatal: true }).decode(data);
+    } catch {
+      throw new Error("The patch contains a binary or non-text file.");
     }
     lines += Number(match[1]) + Number(match[2]);
   }
   if (lines > 200)
     throw new Error("The patch exceeds the 200 changed-line limit.");
   if (entries.length < 3) throw new Error("The patch has no staged changes.");
+  checkAddedLines(
+    await git(directory, [...diff, "--no-color", "--unified=0"], options),
+  );
 }
 
 export async function publishIssueBranch(

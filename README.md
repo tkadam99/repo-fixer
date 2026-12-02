@@ -147,7 +147,13 @@ npm run agent -- fix-issue --issue https://github.com/OWNER/REPO/issues/123 --no
 
 The default is a dry run. It clones the public repository into a temporary directory, attempts a fix, runs pytest in the no-network Docker sandbox, and saves a candidate patch in the current directory. Move or delete an existing patch with the same name before rerunning. The agent defaults to prompt `v3` with `run_tests` enabled. Use `--run-tests` to enable agent test calls explicitly or `--no-run-tests` to turn them off. The final sandbox check still runs. Version one supports Python repositories whose pytest suites can run with the sandbox image's existing dependencies. The sandbox has no network for installing dependencies during grading.
 
-Add `--open-pr` to push a new branch and open a draft pull request after the suite passes. This requires a Git identity and `GITHUB_TOKEN` with repository contents and pull-request write access. The token is kept out of model requests and the clone URL. The agent protects tests, pytest configuration, hidden paths, and common CI files. Patch checks reject those paths, binary changes, and patches over 200 changed lines. Use `--base` to select a branch or `--allow-closed` to work on a closed issue.
+Use `--base` to select a branch or `--allow-closed` to work on a closed issue. `--open-pr` requires a Git identity and `GITHUB_TOKEN` with repository contents and pull-request write access.
+
+- Patch checks refuse edits to tests, pytest configuration, common CI files, and hidden paths. They refuse binary and non-regular files and cap changes at 200 added plus removed lines.
+- By default, a patch can only modify existing tracked regular files. `--allow-new-files` permits additions, subject to the other checks. Deletions are always refused.
+- A case-sensitive heuristic scans added lines for suspicious Python APIs. It can flag benign text and miss other ways to perform the same actions. The patch still needs human review.
+- The suite must pass in the no-network sandbox before a push. Publishing requires `--open-pr`, and the command opens draft PRs only.
+- `GITHUB_TOKEN` stays out of the clone URL, model requests, and MCP child environment.
 
 ## Cost
 
