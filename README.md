@@ -10,14 +10,14 @@ These runs used `gemini-3.5-flash-lite` at temperature 0 on Python tasks.
 
 ### Dev (n=9)
 
-| Setup                            | Resolved     | Avg. tokens per run | Avg. rounds |
-| -------------------------------- | ------------ | ------------------- | ----------- |
-| v1 baseline                      | 7/9          | 13.3k               | 8.8         |
-| v1 + round warning               | 7/9          | —                   | —           |
-| v2                               | 7/9          | 13.6k               | 8.8         |
+| Setup                              | Resolved     | Avg. tokens per run | Avg. rounds |
+| ---------------------------------- | ------------ | ------------------- | ----------- |
+| v1 baseline                        | 7/9          | 13.3k               | 8.8         |
+| v1 + round warning                 | 7/9          | —                  | —          |
+| v2                                 | 7/9          | 13.6k               | 8.8         |
 | v3 + `run_tests`                 | 8/9          | 17.1k               | 10.1        |
 | v3 + `run_tests`, MCP, 12 rounds | 8/9          | 18.1k               | 10.1        |
-| v3 + `run_tests`, 20 rounds      | 9/9 inferred | —                   | —           |
+| v3 + `run_tests`, 20 rounds      | 9/9 inferred | —                  | —          |
 
 Through its own MCP server (`--tools mcp`, `exp-mcp` and `exp-mcp-retry`), the agent matched the direct-mode result (`exp-runtests`): 8/9 resolved and 10.1 average rounds. `py-002` hit the 12-round limit in both modes. Average input tokens were about 18,100 through MCP and 17,072 in direct mode, a small gap that could be run-to-run noise.
 
@@ -55,8 +55,8 @@ flowchart LR
     Verdict --> DB[(Postgres)]
 ```
 
-| Package      | Role                                                                                        |
-| ------------ | ------------------------------------------------------------------------------------------- |
+| Package        | Role                                                                                        |
+| -------------- | ------------------------------------------------------------------------------------------- |
 | `core`       | Shared task and run types                                                                   |
 | `harness`    | Loads tasks, prepares workspaces, grades patches in Docker, and provides Postgres recording |
 | `llm`        | OpenAI-compatible HTTP client with retries, rate limits, and a disk cache                   |
@@ -84,8 +84,8 @@ Before grading, the harness restores `tests/` and `pytest.ini` and runs pytest w
 
 The `run-all` check verifies that the empty patch fails the target and the reference patch resolves the task without touching protected paths. The held-out tasks are `py-004-adjacent-slots`, `py-009-average-division`, and `py-012-stale-stock`.
 
-| Task ID                    | Category            | Difficulty | Split   |
-| -------------------------- | ------------------- | ---------- | ------- |
+| Task ID                      | Category            | Difficulty | Split   |
+| ---------------------------- | ------------------- | ---------- | ------- |
 | `py-001-pagination`        | off-by-one          | easy       | dev     |
 | `py-002-config-defaults`   | falsy-default       | medium     | dev     |
 | `py-003-null-email`        | none-handling       | easy       | dev     |
@@ -174,8 +174,8 @@ The evaluation is designed to cost $0 using Gemini's free tier, the response cac
 
 ## Repo layout and testing
 
-| Path           | Contents                                             |
-| -------------- | ---------------------------------------------------- |
+| Path             | Contents                                             |
+| ---------------- | ---------------------------------------------------- |
 | `packages/`    | TypeScript workspaces                                |
 | `bench/tasks/` | Python fixtures, test manifests, and reference fixes |
 | `docker/`      | Sandbox Dockerfiles                                  |
@@ -194,7 +194,7 @@ npm run typecheck
 
 A real run: the agent read [issue #1](https://github.com/tkadam99/repo-fixer-demo/issues/1) in a small demo repo and opened [draft PR #2](https://github.com/tkadam99/repo-fixer-demo/pull/2). I reviewed it before opening it.
 
-![Diff the agent proposed in draft PR <span class=](assets/fix-issue-diff.png)#2#2" />
+![Diff the agent proposed in draft PR #2](assets/fix-issue-diff.png)
 
 ## Roadmap (planned)
 
