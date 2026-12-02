@@ -54,7 +54,8 @@ flowchart LR
 | `core`    | Shared task and run types                                                                   |
 | `harness` | Loads tasks, prepares workspaces, grades patches in Docker, and provides Postgres recording |
 | `llm`     | OpenAI-compatible HTTP client with retries, rate limits, and a disk cache                   |
-| `agent`   | CLI, prompts, model-and-tool loop, and workspace tools                                      |
+| `tools`   | Shared workspace toolbox                                                                    |
+| `agent`   | CLI, prompts, and model-and-tool loop                                                       |
 
 ## Benchmark
 

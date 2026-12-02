@@ -16,6 +16,7 @@
   "dependencies": {
     "@repo-fixer/core": "0.0.0",
     "@repo-fixer/harness": "0.0.0",
-    "@repo-fixer/llm": "0.0.0"
+    "@repo-fixer/llm": "0.0.0",
+    "@repo-fixer/tools": "0.0.0"
   }
 }

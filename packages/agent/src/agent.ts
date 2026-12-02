@@ -5,7 +5,7 @@ import type { LlmClient, Message, ToolCall } from "@repo-fixer/llm";
 import { defaultPrompt } from "./prompts.js";
 import { startSession } from "./session.js";
 import type { Session } from "./session.js";
-import { createToolbox, type ToolResult } from "./toolbox.js";
+import { createToolbox, type ToolResult } from "@repo-fixer/tools";
 
 export type StopReason =
   "submitted" | "no_tool_calls" | "round_limit" | "tool_errors" | "llm_error";

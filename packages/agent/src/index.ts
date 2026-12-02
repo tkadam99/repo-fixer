@@ -1,10 +1,10 @@
-export { createToolbox } from "./toolbox.js";
+export { createToolbox } from "@repo-fixer/tools";
 export type {
   Toolbox,
   ToolboxLimits,
   ToolboxOptions,
   ToolResult,
-} from "./toolbox.js";
+} from "@repo-fixer/tools";
 export { startSession } from "./session.js";
 export type { Session, SessionOptions } from "./session.js";
 export { runAgent } from "./agent.js";
