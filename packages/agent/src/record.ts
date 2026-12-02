@@ -8,7 +8,10 @@ interface RecordDependencies {
   onStepError?: (message: string) => void;
 }
 
-function redactJson(value: unknown, redact: (text: string) => string): unknown {
+export function redactJson(
+  value: unknown,
+  redact: (text: string) => string,
+): unknown {
   if (typeof value === "string") return redact(value);
   if (Array.isArray(value))
     return value.map((item) => redactJson(item, redact));
@@ -33,7 +36,7 @@ export async function recordAgentRun(
   task: LoadedTask,
   verdict: RunResult,
   result: AgentResult,
-  meta: { namespace: string; model: string },
+  meta: { namespace: string; model: string; issueUrl?: string },
 ): Promise<string> {
   const redact = createRedactor();
   const runId = await db.recordRun(
@@ -57,7 +60,10 @@ export async function recordAgentRun(
       tokensOut: result.tokensOut,
       modelCalls: result.modelCalls,
       cachedCalls: result.cachedCalls,
-      config: { ...result.config },
+      config: {
+        ...result.config,
+        ...(meta.issueUrl && { issueUrl: redact(meta.issueUrl) }),
+      },
     },
   );
 

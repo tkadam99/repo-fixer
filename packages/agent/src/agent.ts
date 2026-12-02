@@ -41,6 +41,7 @@ export interface AgentOptions {
   roundWarning?: boolean;
   runTests?: boolean;
   toolMode?: "direct" | "mcp";
+  protectedPaths?: readonly string[];
   tmpRoot?: string;
 }
 
@@ -131,7 +132,10 @@ export async function runAgent(options: AgentOptions): Promise<AgentResult> {
   try {
     session = await openSession(task, { tmpRoot });
     const { workspaceDir } = session;
-    const toolOptions = { workspaceDir, protectedPaths: task.restorePaths };
+    const toolOptions = {
+      workspaceDir,
+      protectedPaths: options.protectedPaths ?? task.restorePaths,
+    };
     const runSuite = runTests
       ? () => runWorkspaceSuite(task, workspaceDir, { tmpRoot })
       : undefined;

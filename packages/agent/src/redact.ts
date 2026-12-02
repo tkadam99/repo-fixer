@@ -3,7 +3,19 @@ import type { LoadedTask } from "@repo-fixer/harness";
 export function createRedactor() {
   const key = process.env.LLM_API_KEY;
   const url = process.env.DATABASE_URL;
-  const secrets = new Set([key, key?.trim(), url, url?.trim()]);
+  const token = process.env.GITHUB_TOKEN;
+  const secrets = new Set([
+    key,
+    key?.trim(),
+    url,
+    url?.trim(),
+    token,
+    token?.trim(),
+  ]);
+  if (token?.trim())
+    secrets.add(
+      Buffer.from(`x-access-token:${token.trim()}`).toString("base64"),
+    );
   if (url) {
     try {
       const { password } = new URL(url);

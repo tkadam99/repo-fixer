@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { devNull } from "node:os";
+import { join } from "node:path";
 import { prepareWorkspace } from "@repo-fixer/harness";
 import type { LoadedTask } from "@repo-fixer/harness";
 
@@ -16,7 +17,11 @@ export interface Session {
 function gitEnvironment(rootDir: string): NodeJS.ProcessEnv {
   const env = Object.fromEntries(
     Object.entries(process.env).filter(
-      ([key]) => !key.toUpperCase().startsWith("GIT_"),
+      ([key]) =>
+        !key.toUpperCase().startsWith("GIT_") &&
+        !["GITHUB_TOKEN", "LLM_API_KEY", "DATABASE_URL"].includes(
+          key.toUpperCase(),
+        ),
     ),
   );
   return {
@@ -29,17 +34,28 @@ function gitEnvironment(rootDir: string): NodeJS.ProcessEnv {
 
 function runGit(
   args: string[],
-  cwd: string,
+  rootDir: string,
+  workspaceDir: string,
   env: NodeJS.ProcessEnv,
 ): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = spawn("git", args, {
-      cwd,
-      env,
-      stdio: ["ignore", "pipe", "ignore"],
-      timeout: 30_000,
-      killSignal: "SIGKILL",
-    });
+    const child = spawn(
+      "git",
+      [
+        `--git-dir=${join(rootDir, "git")}`,
+        `--work-tree=${workspaceDir}`,
+        "-c",
+        "core.fsmonitor=false",
+        ...args,
+      ],
+      {
+        cwd: rootDir,
+        env,
+        stdio: ["ignore", "pipe", "ignore"],
+        timeout: 30_000,
+        killSignal: "SIGKILL",
+      },
+    );
     let stdout = "";
     child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
       stdout += chunk;
@@ -61,7 +77,7 @@ export async function startSession(
   const workspace = await prepareWorkspace(task, "", options);
   const { workspaceDir, rootDir, cleanup } = workspace;
   const env = gitEnvironment(rootDir);
-  const git = (args: string[]) => runGit(args, workspaceDir, env);
+  const git = (args: string[]) => runGit(args, rootDir, workspaceDir, env);
 
   async function withCleanupOnFailure<T>(action: () => Promise<T>): Promise<T> {
     try {

@@ -139,6 +139,16 @@ npm run agent -- run-dev --prompt v3 --run-tests --namespace local-dev
 
 `--prompt` selects `v1`, `v2`, or `v3`. `--run-tests` enables sandboxed test feedback. `--namespace` labels Postgres runs and `--no-db` skips recording. `--max-rounds` and `--allow-held-out` apply only to `run`. Both commands use a 12-round cap by default.
 
+## Issue to PR
+
+```sh
+npm run agent -- fix-issue --issue https://github.com/OWNER/REPO/issues/123 --no-db
+```
+
+The default is a dry run. It clones the public repository into a temporary directory, attempts a fix, runs pytest in the no-network Docker sandbox, and saves a candidate patch in the current directory. Move or delete an existing patch with the same name before rerunning. The agent defaults to prompt `v3` with `run_tests` enabled. Use `--run-tests` to enable agent test calls explicitly or `--no-run-tests` to turn them off. The final sandbox check still runs. Version one supports Python repositories whose pytest suites can run with the sandbox image's existing dependencies. The sandbox has no network for installing dependencies during grading.
+
+Add `--open-pr` to push a new branch and open a draft pull request after the suite passes. This requires a Git identity and `GITHUB_TOKEN` with repository contents and pull-request write access. The token is kept out of model requests and the clone URL. The agent protects tests, pytest configuration, hidden paths, and common CI files. Patch checks reject those paths, binary changes, and patches over 200 changed lines. Use `--base` to select a branch or `--allow-closed` to work on a closed issue.
+
 ## Cost
 
 The evaluation is designed to cost $0 using Gemini's free tier, the response cache, local Docker, and local Postgres. To use the 12 requests/minute and 400 requests/day settings, set `LLM_REQUESTS_PER_MINUTE` to `12` and `LLM_REQUESTS_PER_DAY` to `400` in `.env`. The template starts at 10 requests/minute and 400 requests/day.
@@ -167,7 +177,6 @@ A demo is planned.
 
 ## Roadmap (planned)
 
-- Issue-to-PR flow
 - AST-aware retrieval
 - Dashboard
 - CI gate

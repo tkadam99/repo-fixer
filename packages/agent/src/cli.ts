@@ -9,6 +9,7 @@ import { createClient } from "@repo-fixer/llm";
 import type { LlmClient } from "@repo-fixer/llm";
 import { runAgent } from "./agent.js";
 import type { AgentResult } from "./agent.js";
+import { fixIssueUsage, runFixIssue } from "./fix-issue.js";
 import { getPrompt } from "./prompts.js";
 import { recordAgentRun } from "./record.js";
 import { createRedactor, redactTask, safeReason } from "./redact.js";
@@ -31,6 +32,7 @@ const bench = fileURLToPath(new URL("../../../bench/tasks/", import.meta.url));
 const usage = [
   "Usage: agent run --task <id> [--prompt v1|v2|v3] [--round-warning] [--run-tests] [--tools direct|mcp] [--max-rounds N] [--namespace X] [--no-db] [--allow-held-out] [--json]",
   "       agent run-dev [--prompt v1|v2|v3] [--round-warning] [--run-tests] [--tools direct|mcp] [--namespace X] [--no-db] [--json]",
+  fixIssueUsage,
 ].join("\n");
 
 function parseCommand(args: string[]) {
@@ -105,6 +107,10 @@ function dailyLimit(): string {
   return Number.isSafeInteger(value) && value > 0 ? String(value) : "invalid";
 }
 
+function quotaGuard(tasks: number, maxRounds: number): string {
+  return `Quota guard: planned tasks=${tasks} max rounds=${maxRounds} worst-case requests=${BigInt(tasks) * BigInt(maxRounds)} daily limit=${dailyLimit()}`;
+}
+
 export async function main(
   args: string[],
   {
@@ -122,6 +128,16 @@ export async function main(
     },
   }: CliDeps = {},
 ): Promise<number> {
+  if (args[0] === "fix-issue") {
+    return runFixIssue(args.slice(1), {
+      run,
+      makeClient,
+      makeDatabase,
+      stdout,
+      stderr,
+      quota: (rounds) => quotaGuard(1, rounds),
+    });
+  }
   const redact = createRedactor();
   const safeLine = (text: string) => redact(text).replace(/[\r\n]/g, " ");
   let options: ReturnType<typeof parseCommand>;
@@ -267,9 +283,7 @@ export async function main(
     }
 
     const quotaOutput = options.json ? stderr : stdout;
-    quotaOutput(
-      `Quota guard: planned tasks=${tasks.length} max rounds=${maxRounds} worst-case requests=${BigInt(tasks.length) * BigInt(maxRounds)} daily limit=${dailyLimit()}`,
-    );
+    quotaOutput(quotaGuard(tasks.length, maxRounds));
     if (tasks.length > 0) {
       if (!options.noDb) db = makeDatabase();
       const llm = makeClient();

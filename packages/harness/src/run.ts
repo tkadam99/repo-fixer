@@ -65,32 +65,63 @@ function outputTail({ stdout, stderr }: SandboxResult, limit: number): string {
   return output.slice(Math.max(0, output.length - limit));
 }
 
-export async function runWorkspaceSuite(
+async function sandboxWorkspaceSuite(
   task: LoadedTask,
   workspaceDir: string,
   { tmpRoot }: Pick<RunTaskOptions, "tmpRoot"> = {},
-): Promise<string> {
+): Promise<SandboxResult> {
   const snapshot = await prepareWorkspace(task, "", {
     sourceDir: workspaceDir,
     tmpRoot,
   });
   try {
-    const result = await runInSandbox({
+    return await runInSandbox({
       ...sandboxDefaults,
       workspaceDir: snapshot.workspaceDir,
       language: task.language,
       command: task.testCommand,
       captureTail: true,
     });
-    const outcome = classify(result);
-    if (outcome === "error") throw new Error("Test suite could not run.");
-    const output = result.stdout + result.stderr;
-    if (outcome === "timeout")
-      return [output, "Test suite timed out."].filter(Boolean).join("\n");
-    return output;
   } finally {
     await snapshot.cleanup();
   }
+}
+
+export async function runWorkspaceSuite(
+  task: LoadedTask,
+  workspaceDir: string,
+  options: Pick<RunTaskOptions, "tmpRoot"> = {},
+): Promise<string> {
+  const result = await sandboxWorkspaceSuite(task, workspaceDir, options);
+  const outcome = classify(result);
+  if (outcome === "error") throw new Error("Test suite could not run.");
+  const output = result.stdout + result.stderr;
+  if (outcome === "timeout")
+    return [output, "Test suite timed out."].filter(Boolean).join("\n");
+  return output;
+}
+
+export async function verifyWorkspaceSuite(
+  task: LoadedTask,
+  workspaceDir: string,
+  options: Pick<RunTaskOptions, "tmpRoot"> = {},
+): Promise<RunResult> {
+  const result = await sandboxWorkspaceSuite(task, workspaceDir, options);
+  const outcome = classify(result);
+  const suitePassed = outcome === "passed";
+  return {
+    taskId: task.id,
+    resolved: suitePassed,
+    targetPassed: false,
+    suitePassed,
+    patchApplied: true,
+    patchTouchedTests: false,
+    durationMs: result.durationMs,
+    output: outputTail(result, sandboxDefaults.maxOutputChars),
+    ...(!suitePassed && {
+      failure: outcome === "failed" ? "suite_failed" : outcome,
+    }),
+  };
 }
 
 export async function runTask(
