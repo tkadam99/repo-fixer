@@ -15,6 +15,22 @@ export interface RunMeta {
   latencyMs?: number;
   totalMs?: number;
   patch?: string;
+  stopReason?: string;
+  rounds?: number;
+  modelCalls?: number;
+  cachedCalls?: number;
+  config?: Record<string, unknown>;
+}
+
+export interface StepRecord {
+  idx: number;
+  type: string;
+  content: Record<string, unknown>;
+  text: string;
+  toolCalls: readonly unknown[];
+  toolResults: readonly unknown[];
+  tokensIn: number;
+  tokensOut: number;
 }
 
 export interface StoredRun {
@@ -33,6 +49,11 @@ export interface StoredRun {
   costUsd: number;
   patch: string | null;
   output: string | null;
+  stopReason: string | null;
+  rounds: number | null;
+  modelCalls: number | null;
+  cachedCalls: number | null;
+  config: Record<string, unknown> | null;
 }
 
 export interface Database {
@@ -47,6 +68,7 @@ export interface Database {
     error: unknown,
     meta?: RunMeta,
   ): Promise<string>;
+  recordSteps(runId: string, steps: StepRecord[]): Promise<void>;
   getRun(id: string): Promise<StoredRun | undefined>;
   close(): Promise<void>;
 }
@@ -187,8 +209,9 @@ export function createDatabase(
         `INSERT INTO runs (
            task_id, model, prompt_version, namespace, status, resolved, target_passed,
            suite_passed, failure_category, patch, output, patch_touched_tests,
-           tokens_in, tokens_out, cost_usd, latency_ms, total_ms, finished_at
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, now())
+           tokens_in, tokens_out, cost_usd, latency_ms, total_ms,
+           stop_reason, rounds, model_calls, cached_calls, config, finished_at
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, now())
          RETURNING id`,
         [
           task.id,
@@ -210,6 +233,11 @@ export function createDatabase(
           Number.isFinite(costUsd) && costUsd >= 0 ? costUsd : 0,
           int4(meta.latencyMs),
           int4(meta.totalMs),
+          meta.stopReason ?? null,
+          int4(meta.rounds),
+          int4(meta.modelCalls),
+          int4(meta.cachedCalls),
+          meta.config ?? null,
         ],
       );
       return rows[0].id;
@@ -248,6 +276,28 @@ export function createDatabase(
         meta,
       );
     },
+    async recordSteps(runId, steps) {
+      if (steps.length === 0) return;
+      await withClient(async (client) => {
+        for (const step of steps) {
+          await client.query(
+            `INSERT INTO steps (run_id, idx, type, content, text, tool_calls, tool_results, tokens_in, tokens_out)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+            [
+              runId,
+              step.idx,
+              step.type,
+              step.content,
+              step.text,
+              JSON.stringify(step.toolCalls),
+              JSON.stringify(step.toolResults),
+              int4(step.tokensIn),
+              int4(step.tokensOut),
+            ],
+          );
+        }
+      }, true);
+    },
     getRun(id) {
       return withClient(async (client) => {
         const {
@@ -258,7 +308,8 @@ export function createDatabase(
              COALESCE(patch_touched_tests, false) AS "patchTouchedTests",
              latency_ms AS "latencyMs", total_ms AS "totalMs",
              COALESCE(tokens_in, 0) AS "tokensIn", COALESCE(tokens_out, 0) AS "tokensOut",
-             COALESCE(cost_usd, 0) AS "costUsd", patch, output
+             COALESCE(cost_usd, 0) AS "costUsd", patch, output, stop_reason AS "stopReason",
+             rounds, model_calls AS "modelCalls", cached_calls AS "cachedCalls", config
            FROM runs WHERE id = $1`,
           [id],
         );

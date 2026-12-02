@@ -1,0 +1,277 @@
+import { readdir as readDirectory } from "node:fs/promises";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import type { RunResult } from "@repo-fixer/core";
+import { createDatabase, loadTask, runTask } from "@repo-fixer/harness";
+import type { Database, LoadedTask } from "@repo-fixer/harness";
+import { createClient } from "@repo-fixer/llm";
+import type { LlmClient } from "@repo-fixer/llm";
+import { runAgent } from "./agent.js";
+import type { AgentResult } from "./agent.js";
+import { getPrompt } from "./prompts.js";
+import { recordAgentRun } from "./record.js";
+import { createRedactor, redactTask, safeReason } from "./redact.js";
+
+export interface CliDeps {
+  loadTask?: typeof loadTask;
+  runAgent?: typeof runAgent;
+  runTask?: typeof runTask;
+  createClient?: typeof createClient;
+  createDatabase?: typeof createDatabase;
+  readdir?: (
+    path: string,
+    options: { withFileTypes: true },
+  ) => Promise<{ name: string; isDirectory(): boolean }[]>;
+  stdout?: (line: string) => void;
+  stderr?: (line: string) => void;
+}
+
+const bench = fileURLToPath(new URL("../../../bench/tasks/", import.meta.url));
+const usage = [
+  "Usage: agent run --task <id> [--prompt v1|v2] [--round-warning] [--max-rounds N] [--namespace X] [--no-db] [--allow-held-out] [--json]",
+  "       agent run-dev [--prompt v1|v2] [--round-warning] [--namespace X] [--no-db] [--json]",
+].join("\n");
+
+function parseCommand(args: string[]) {
+  const [command, ...flags] = args;
+  if (command !== "run" && command !== "run-dev")
+    throw new Error("Expected run or run-dev.");
+  const shared = {
+    prompt: { type: "string" },
+    "round-warning": { type: "boolean" },
+    namespace: { type: "string" },
+    "no-db": { type: "boolean" },
+    json: { type: "boolean" },
+  } as const;
+  const singleTask = {
+    task: { type: "string" },
+    "max-rounds": { type: "string" },
+    "allow-held-out": { type: "boolean" },
+  } as const;
+  const { values } = parseArgs({
+    args: flags,
+    options: { ...shared, ...singleTask },
+  });
+  const taskId = values.task;
+  if (
+    command === "run-dev" &&
+    (taskId !== undefined ||
+      values["max-rounds"] !== undefined ||
+      values["allow-held-out"] !== undefined)
+  ) {
+    throw new Error("Single-task flags are only available with run.");
+  }
+  if (
+    command === "run" &&
+    (!taskId ||
+      taskId !== taskId.trim() ||
+      taskId.endsWith(".") ||
+      /[/:\\\0]/.test(taskId))
+  ) {
+    throw new Error("--task must be a task folder id.");
+  }
+  const rounds = values["max-rounds"] ?? "12";
+  const maxRounds = Number(rounds);
+  if (
+    !/^\d+$/.test(rounds) ||
+    !Number.isSafeInteger(maxRounds) ||
+    maxRounds < 1
+  ) {
+    throw new Error("--max-rounds must be a positive integer.");
+  }
+  return {
+    taskId,
+    maxRounds,
+    prompt: getPrompt(values.prompt ?? "v1"),
+    roundWarning: values["round-warning"] ?? false,
+    namespace: values.namespace ?? "agent",
+    noDb: values["no-db"] ?? false,
+    allowHeldOut: values["allow-held-out"] ?? false,
+    json: values.json ?? false,
+  };
+}
+
+function dailyLimit(): string {
+  const value = Number(process.env.LLM_REQUESTS_PER_DAY?.trim() || "400");
+  return Number.isSafeInteger(value) && value > 0 ? String(value) : "invalid";
+}
+
+export async function main(
+  args: string[],
+  {
+    loadTask: load = loadTask,
+    runAgent: run = runAgent,
+    runTask: grade = runTask,
+    createClient: makeClient = createClient,
+    createDatabase: makeDatabase = createDatabase,
+    readdir = readDirectory,
+    stdout = (line) => {
+      process.stdout.write(`${line}\n`);
+    },
+    stderr = (line) => {
+      process.stderr.write(`${line}\n`);
+    },
+  }: CliDeps = {},
+): Promise<number> {
+  const redact = createRedactor();
+  const safeLine = (text: string) => redact(text).replace(/[\r\n]/g, " ");
+  let options: ReturnType<typeof parseCommand>;
+  try {
+    options = parseCommand(args);
+  } catch (error) {
+    stderr(safeReason(error, redact));
+    stderr(usage);
+    return 2;
+  }
+
+  let db: Database | undefined;
+  let exitCode = 0;
+  const model = process.env.LLM_MODEL?.trim() ?? "";
+  const { maxRounds, prompt, roundWarning, namespace } = options;
+
+  async function evaluate(task: LoadedTask, llm: LlmClient): Promise<number> {
+    let result: AgentResult | undefined;
+    let verdict: RunResult | undefined;
+    let runId: string | undefined;
+    let failed = false;
+    try {
+      result = await run({ task, llm, prompt, roundWarning, maxRounds });
+      if (result.stopReason === "llm_error") {
+        stderr(`Model request failed for ${safeLine(task.id)}.`);
+      }
+      verdict = await grade(task, result.patch);
+      if (verdict.failure === "error") {
+        stderr(`Grader failed for ${safeLine(task.id)}.`);
+      }
+      if (db) {
+        runId = await recordAgentRun(
+          {
+            db,
+            onStepError: (message) => {
+              failed = true;
+              stderr(safeLine(message));
+            },
+          },
+          task,
+          verdict,
+          result,
+          { namespace, model },
+        );
+      }
+    } catch (error) {
+      failed = true;
+      const reason = safeReason(error, redact);
+      stderr(`${safeLine(task.id)} failed: ${reason}`);
+      if (db) {
+        try {
+          runId = await db.recordError(
+            redactTask(task, redact),
+            new Error(reason),
+            {
+              namespace: redact(namespace),
+              model: redact(model),
+              promptVersion: redact(prompt.version),
+              ...(result && {
+                patch: redact(result.patch),
+                stopReason: result.stopReason,
+                rounds: result.rounds,
+                tokensIn: result.tokensIn,
+                tokensOut: result.tokensOut,
+                modelCalls: result.modelCalls,
+                cachedCalls: result.cachedCalls,
+                config: result.config,
+              }),
+            },
+          );
+        } catch (recordError) {
+          stderr(
+            `Could not record the error: ${safeReason(recordError, redact)}`,
+          );
+        }
+      }
+    }
+
+    const summary = {
+      taskId: safeLine(task.id),
+      stopReason: safeLine(result?.stopReason ?? "error"),
+      resolved: verdict?.resolved ?? false,
+      rounds: result?.rounds ?? 0,
+      tokensIn: result?.tokensIn ?? 0,
+      tokensOut: result?.tokensOut ?? 0,
+      modelCalls: result?.modelCalls ?? 0,
+      cachedCalls: result?.cachedCalls ?? 0,
+      ...(runId !== undefined && { runId: safeLine(runId) }),
+    };
+    stdout(
+      options.json
+        ? JSON.stringify(summary)
+        : `${summary.taskId} stop=${summary.stopReason} resolved=${summary.resolved} rounds=${summary.rounds} tokens=${summary.tokensIn} in/${summary.tokensOut} out model=${summary.modelCalls} cached=${summary.cachedCalls}${summary.runId ? ` run=${summary.runId}` : ""}`,
+    );
+    if (
+      failed ||
+      verdict?.failure === "error" ||
+      result?.stopReason === "llm_error"
+    )
+      return 2;
+    return summary.resolved ? 0 : 1;
+  }
+
+  try {
+    const tasks: LoadedTask[] = [];
+    if (options.taskId !== undefined) {
+      const task = await load(join(bench, options.taskId));
+      if (task.split !== "dev" && !options.allowHeldOut) {
+        stderr(
+          `Task ${safeLine(task.id)} is held out. Use --allow-held-out to run it.`,
+        );
+        return 2;
+      }
+      tasks.push(task);
+    } else {
+      const entries = await readdir(bench, { withFileTypes: true });
+      for (const name of entries
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => entry.name)
+        .sort()) {
+        try {
+          const task = await load(join(bench, name));
+          if (task.split === "dev") tasks.push(task);
+        } catch (error) {
+          exitCode = 2;
+          stderr(
+            `Could not load task ${safeLine(name)}: ${safeReason(error, redact)}`,
+          );
+        }
+      }
+      tasks.sort((left, right) =>
+        left.id < right.id ? -1 : left.id > right.id ? 1 : 0,
+      );
+    }
+
+    const quotaOutput = options.json ? stderr : stdout;
+    quotaOutput(
+      `Quota guard: planned tasks=${tasks.length} max rounds=${maxRounds} worst-case requests=${BigInt(tasks.length) * BigInt(maxRounds)} daily limit=${dailyLimit()}`,
+    );
+    if (tasks.length > 0) {
+      if (!options.noDb) db = makeDatabase();
+      const llm = makeClient();
+      for (const task of tasks) {
+        exitCode = Math.max(exitCode, await evaluate(task, llm));
+      }
+    }
+  } catch (error) {
+    exitCode = 2;
+    stderr(`Agent runner failed: ${safeReason(error, redact)}`);
+  } finally {
+    if (db) {
+      try {
+        await db.close();
+      } catch (error) {
+        exitCode = 2;
+        stderr(`Could not close the database: ${safeReason(error, redact)}`);
+      }
+    }
+  }
+  return exitCode;
+}

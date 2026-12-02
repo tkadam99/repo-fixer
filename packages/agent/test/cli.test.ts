@@ -1,0 +1,420 @@
+import { basename } from "node:path";
+import type { RunResult } from "@repo-fixer/core";
+import type { Database, LoadedTask } from "@repo-fixer/harness";
+import type { LlmClient } from "@repo-fixer/llm";
+import { afterEach, expect, test, vi } from "vitest";
+import type { AgentResult } from "../src/agent.js";
+import { main } from "../src/cli.js";
+import type { CliDeps } from "../src/cli.js";
+import { recordAgentRun } from "../src/record.js";
+
+const config = {
+  maxRounds: 12,
+  maxConsecutiveToolErrors: 6,
+  roundWarning: false,
+};
+const result: AgentResult = {
+  patch: "candidate patch",
+  stopReason: "submitted",
+  rounds: 2,
+  tokensIn: 23,
+  tokensOut: 8,
+  modelCalls: 1,
+  cachedCalls: 1,
+  steps: [
+    {
+      round: 1,
+      text: "private model output",
+      toolCalls: [
+        { id: "read", name: "read_file", arguments: { path: "app.py" } },
+      ],
+      toolResults: [
+        {
+          toolCallId: "read",
+          name: "read_file",
+          content: "example",
+          isError: false,
+        },
+      ],
+      tokens: {
+        input: 12,
+        output: 4,
+        cumulativeInput: 12,
+        cumulativeOutput: 4,
+      },
+    },
+  ],
+  promptVersion: "v1",
+  config,
+};
+
+function taskFixture(
+  id: string,
+  split: LoadedTask["split"] = "dev",
+): LoadedTask {
+  return {
+    id,
+    split,
+    language: "python",
+    category: "example",
+    difficulty: "easy",
+    testCommand: ["pytest"],
+    targetTest: "test.py::test_example",
+    restorePaths: ["tests"],
+    repoDir: "repo",
+    issuePath: "issue.md",
+    referencePatchPath: "reference.patch",
+  };
+}
+
+function verdict(task: LoadedTask, resolved = true): RunResult {
+  return {
+    taskId: task.id,
+    resolved,
+    targetPassed: resolved,
+    suitePassed: resolved,
+    durationMs: 10,
+    output: "test output",
+  };
+}
+
+function fixture() {
+  const stdout: string[] = [];
+  const stderr: string[] = [];
+  const order: string[] = [];
+  const llm = {
+    complete: vi
+      .fn<LlmClient["complete"]>()
+      .mockRejectedValue(new Error("Unexpected completion")),
+  };
+  const db = {
+    upsertTask: vi.fn<Database["upsertTask"]>(),
+    recordRun: vi.fn<Database["recordRun"]>().mockImplementation(async () => {
+      order.push("recordRun");
+      return "run-id";
+    }),
+    recordSteps: vi
+      .fn<Database["recordSteps"]>()
+      .mockImplementation(async () => {
+        order.push("recordSteps");
+      }),
+    recordError: vi.fn<Database["recordError"]>().mockResolvedValue("error-id"),
+    getRun: vi.fn<Database["getRun"]>(),
+    close: vi.fn<Database["close"]>().mockResolvedValue(undefined),
+  };
+  const deps = {
+    loadTask: vi
+      .fn<NonNullable<CliDeps["loadTask"]>>()
+      .mockImplementation(async (path) => {
+        const id = basename(path);
+        return taskFixture(id, id === "held" ? "heldout" : "dev");
+      }),
+    runAgent: vi
+      .fn<NonNullable<CliDeps["runAgent"]>>()
+      .mockImplementation(async () => {
+        order.push("runAgent");
+        return result;
+      }),
+    runTask: vi
+      .fn<NonNullable<CliDeps["runTask"]>>()
+      .mockImplementation(async (task) => {
+        order.push("runTask");
+        return verdict(task);
+      }),
+    createClient: vi
+      .fn<NonNullable<CliDeps["createClient"]>>()
+      .mockImplementation(() => {
+        order.push("createClient");
+        return llm;
+      }),
+    createDatabase: vi
+      .fn<NonNullable<CliDeps["createDatabase"]>>()
+      .mockReturnValue(db),
+    readdir: vi.fn<NonNullable<CliDeps["readdir"]>>().mockResolvedValue([
+      { name: "z-last", isDirectory: () => true },
+      { name: "held", isDirectory: () => true },
+      { name: "readme.md", isDirectory: () => false },
+      { name: "a-first", isDirectory: () => true },
+    ]),
+    stdout: (line: string) => {
+      if (line.startsWith("Quota guard")) order.push("quota");
+      stdout.push(line);
+    },
+    stderr: (line: string) => {
+      stderr.push(line);
+    },
+  };
+  return { deps, db, llm, order, stdout, stderr };
+}
+
+afterEach(() => vi.unstubAllEnvs());
+const single = ["run", "--task", "sample"];
+
+test("blocks held-out tasks before constructing clients or running the agent", async () => {
+  const { deps, stderr } = fixture();
+  expect(await main(["run", "--task", "held"], deps)).toBe(2);
+  expect(stderr.join("\n")).toContain("held out");
+  expect(deps.createClient).not.toHaveBeenCalled();
+  expect(deps.createDatabase).not.toHaveBeenCalled();
+  expect(deps.runAgent).not.toHaveBeenCalled();
+});
+
+test("allows a held-out task only with the single-run override", async () => {
+  const { deps } = fixture();
+  expect(await main(["run", "--task", "held", "--allow-held-out"], deps)).toBe(
+    0,
+  );
+  expect(deps.runAgent).toHaveBeenCalledWith(
+    expect.objectContaining({
+      task: expect.objectContaining({ id: "held", split: "heldout" }),
+    }),
+  );
+  expect(await main(["run-dev", "--allow-held-out"], deps)).toBe(2);
+});
+
+test("runs dev tasks one at a time in id order", async () => {
+  const { deps, order, stdout } = fixture();
+  expect(await main(["run-dev", "--no-db"], deps)).toBe(0);
+  expect(deps.runAgent.mock.calls.map(([input]) => input.task.id)).toEqual([
+    "a-first",
+    "z-last",
+  ]);
+  expect(order).toEqual([
+    "quota",
+    "createClient",
+    "runAgent",
+    "runTask",
+    "runAgent",
+    "runTask",
+  ]);
+  expect(stdout.slice(1).map((line) => line.split(" ")[0])).toEqual([
+    "a-first",
+    "z-last",
+  ]);
+  expect(deps.createDatabase).not.toHaveBeenCalled();
+});
+
+test.each([true, false])(
+  "maps resolved=%s to the correct exit code",
+  async (resolved) => {
+    const { deps, stdout } = fixture();
+    deps.runTask.mockResolvedValue(verdict(taskFixture("sample"), resolved));
+    expect(await main([...single, "--no-db"], deps)).toBe(resolved ? 0 : 1);
+    expect(stdout.at(-1)).toContain(`resolved=${resolved}`);
+  },
+);
+
+test("treats usage errors and grader infrastructure verdicts as exit 2", async () => {
+  const { deps } = fixture();
+  for (const argv of [
+    [],
+    ["run"],
+    [...single, "--prompt", "v3"],
+    [...single, "--max-rounds", "0"],
+  ]) {
+    expect(await main(argv, deps)).toBe(2);
+  }
+  expect(deps.createClient).not.toHaveBeenCalled();
+  deps.runTask.mockResolvedValue({
+    ...verdict(taskFixture("sample"), false),
+    failure: "error",
+  });
+  expect(await main([...single, "--no-db"], deps)).toBe(2);
+});
+
+test("grades and records a partial patch after an LLM failure, then exits 2", async () => {
+  const { deps, db, stderr } = fixture();
+  deps.runAgent.mockResolvedValue({ ...result, stopReason: "llm_error" });
+  expect(await main(single, deps)).toBe(2);
+  expect(deps.runTask).toHaveBeenCalledWith(
+    taskFixture("sample"),
+    result.patch,
+  );
+  expect(db.recordRun).toHaveBeenCalledWith(
+    taskFixture("sample"),
+    verdict(taskFixture("sample")),
+    expect.objectContaining({ stopReason: "llm_error" }),
+  );
+  expect(stderr).toContain("Model request failed for sample.");
+});
+
+test("grades then records the run and its steps with the effective metadata", async () => {
+  const { deps, db, llm, order, stdout } = fixture();
+  vi.stubEnv("LLM_MODEL", "configured-model");
+  expect(
+    await main(
+      [
+        ...single,
+        "--prompt",
+        "v2",
+        "--round-warning",
+        "--max-rounds",
+        "3",
+        "--namespace",
+        "comparison",
+      ],
+      deps,
+    ),
+  ).toBe(0);
+  expect(order).toEqual([
+    "quota",
+    "createClient",
+    "runAgent",
+    "runTask",
+    "recordRun",
+    "recordSteps",
+  ]);
+  expect(deps.createClient).toHaveBeenCalledWith();
+  expect(deps.runAgent).toHaveBeenCalledWith(
+    expect.objectContaining({
+      llm,
+      maxRounds: 3,
+      roundWarning: true,
+      prompt: expect.objectContaining({ version: "v2" }),
+    }),
+  );
+  expect(db.recordRun).toHaveBeenCalledWith(
+    taskFixture("sample"),
+    verdict(taskFixture("sample")),
+    {
+      patch: result.patch,
+      namespace: "comparison",
+      model: "configured-model",
+      promptVersion: result.promptVersion,
+      stopReason: "submitted",
+      rounds: 2,
+      tokensIn: 23,
+      tokensOut: 8,
+      modelCalls: 1,
+      cachedCalls: 1,
+      config,
+    },
+  );
+  expect(db.recordSteps).toHaveBeenCalledWith("run-id", [
+    {
+      idx: 1,
+      type: "agent_round",
+      content: { cumulativeInput: 12, cumulativeOutput: 4 },
+      text: result.steps[0].text,
+      toolCalls: result.steps[0].toolCalls,
+      toolResults: result.steps[0].toolResults,
+      tokensIn: 12,
+      tokensOut: 4,
+    },
+  ]);
+  expect(stdout.at(-1)).toContain(
+    "rounds=2 tokens=23 in/8 out model=1 cached=1",
+  );
+  expect(stdout.join("\n")).not.toContain("private model output");
+  expect(db.close).toHaveBeenCalledOnce();
+});
+
+test("records an error and continues to grade the remaining dev tasks", async () => {
+  const { deps, db, stdout, stderr } = fixture();
+  deps.runAgent.mockRejectedValueOnce(new Error("Agent failed"));
+  expect(await main(["run-dev"], deps)).toBe(2);
+  expect(db.recordError).toHaveBeenCalledWith(
+    taskFixture("a-first"),
+    expect.any(Error),
+    expect.objectContaining({ namespace: "agent" }),
+  );
+  expect(deps.runTask).toHaveBeenCalledExactlyOnceWith(
+    taskFixture("z-last"),
+    result.patch,
+  );
+  expect(stdout.slice(1).map((line) => line.split(" ")[0])).toEqual([
+    "a-first",
+    "z-last",
+  ]);
+  expect(stderr.join("\n")).toContain("a-first failed: Error: Agent failed");
+  expect(db.close).toHaveBeenCalledOnce();
+});
+
+test("returns the committed run id and reports step recording failures", async () => {
+  const { db } = fixture();
+  const report = vi.fn();
+  const task = taskFixture("sample");
+  db.recordSteps.mockRejectedValueOnce(new Error("Step insert failed"));
+  await expect(
+    recordAgentRun({ db, onStepError: report }, task, verdict(task), result, {
+      namespace: "comparison",
+      model: "configured-model",
+    }),
+  ).resolves.toBe("run-id");
+  expect(report).toHaveBeenCalledExactlyOnceWith(
+    "Could not record steps for run run-id: Error: Step insert failed",
+  );
+});
+
+test("the CLI keeps the run id and exits 2 when steps cannot be recorded", async () => {
+  const { deps, db, stdout, stderr } = fixture();
+  db.recordSteps.mockRejectedValueOnce(new Error("Step insert failed"));
+  expect(await main(single, deps)).toBe(2);
+  expect(stdout.at(-1)).toContain("run=run-id");
+  expect(stderr.join("\n")).toContain("Could not record steps");
+  expect(db.recordError).not.toHaveBeenCalled();
+});
+
+test("redacts secrets in diagnostics, run output, and nested step data", async () => {
+  const { deps, db, stdout, stderr } = fixture();
+  const apiKey = "my-agent-secret";
+  const password = "db-password";
+  const url = `postgres://user:${password}@localhost/development`;
+  const sensitive = `${apiKey} ${url} ${password}`;
+  vi.stubEnv("LLM_API_KEY", apiKey);
+  vi.stubEnv("DATABASE_URL", url);
+  deps.runAgent
+    .mockRejectedValueOnce(new Error(sensitive))
+    .mockResolvedValueOnce({
+      ...result,
+      patch: sensitive,
+      steps: [
+        {
+          ...result.steps[0],
+          text: sensitive,
+          toolCalls: [
+            {
+              id: "read",
+              name: "read_file",
+              arguments: { nested: [sensitive], [apiKey]: url },
+            },
+          ],
+          toolResults: [
+            {
+              toolCallId: "read",
+              name: "read_file",
+              content: sensitive,
+              isError: false,
+            },
+          ],
+        },
+      ],
+    });
+  deps.runTask.mockResolvedValue({
+    ...verdict(taskFixture("z-last")),
+    output: sensitive,
+  });
+  expect(await main(["run-dev", "--json"], deps)).toBe(2);
+  expect(
+    stdout.map((line) => JSON.parse(line)).map(({ taskId }) => taskId),
+  ).toEqual(["a-first", "z-last"]);
+  const recorded = JSON.stringify({
+    runs: db.recordRun.mock.calls,
+    steps: db.recordSteps.mock.calls,
+    errors: db.recordError.mock.calls.map(([, error]) => String(error)),
+  });
+  for (const secret of [apiKey, url, password, "postgres://"]) {
+    expect([...stdout, ...stderr, recorded].join("\n")).not.toContain(secret);
+  }
+  expect(recorded).toContain("[redacted]");
+});
+
+test("prints the quota once before calling the agent", async () => {
+  const { deps, order, stdout } = fixture();
+  vi.stubEnv("LLM_REQUESTS_PER_DAY", "80");
+  expect(await main(["run-dev", "--no-db"], deps)).toBe(0);
+  expect(stdout.filter((line) => line.startsWith("Quota guard:"))).toEqual([
+    "Quota guard: planned tasks=2 max rounds=12 worst-case requests=24 daily limit=80",
+  ]);
+  expect(order.indexOf("quota")).toBeLessThan(order.indexOf("runAgent"));
+});

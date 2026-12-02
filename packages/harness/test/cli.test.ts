@@ -57,6 +57,7 @@ function scripted() {
       return "recorded-id";
     }),
     recordError: vi.fn<Database["recordError"]>().mockResolvedValue("error-id"),
+    recordSteps: vi.fn<Database["recordSteps"]>(),
     getRun: vi.fn<Database["getRun"]>(),
     close: vi.fn<Database["close"]>().mockResolvedValue(undefined),
   };

@@ -13,6 +13,7 @@ const connectionString =
   process.env.DATABASE_URL ??
   "postgres://repo_fixer:repo_fixer_dev@127.0.0.1:5432/repo_fixer";
 const prefix = `test-db-${randomUUID()}-`;
+const stepNamespace = `${prefix}steps`;
 const queries = new pg.Pool({
   connectionString,
   connectionTimeoutMillis: 5_000,
@@ -37,6 +38,9 @@ beforeAll(async () => {
 afterAll(async () => {
   try {
     if (available) {
+      await queries.query("DELETE FROM runs WHERE namespace = $1", [
+        stepNamespace,
+      ]);
       // Limit deletes to this invocation. The count also detects rows from an earlier run.
       await queries.query("DELETE FROM runs WHERE task_id LIKE $1", [
         `${prefix}%`,
@@ -126,6 +130,63 @@ test("upserting a task updates its fields and preserves created_at", async ({
   ]);
 });
 
+test("persists agent run metadata and inserts steps atomically", async ({
+  skip,
+}) => {
+  skip(!available, unavailable);
+  const task = taskFixture();
+  const config = {
+    maxRounds: 12,
+    maxConsecutiveToolErrors: 6,
+    roundWarning: false,
+  };
+  const meta = {
+    stopReason: "submitted",
+    rounds: 2,
+    modelCalls: 1,
+    cachedCalls: 1,
+    tokensIn: 7,
+    tokensOut: 4,
+    config,
+  };
+  const id = await database.recordRun(task, runFixture(task), {
+    ...meta,
+    namespace: stepNamespace,
+  });
+  await expect(database.getRun(id)).resolves.toMatchObject(meta);
+  const steps = [
+    {
+      idx: 1,
+      type: "agent_round",
+      content: { cumulativeInput: 4, cumulativeOutput: 1 },
+      text: "inspect",
+      toolCalls: [{ name: "read_file" }],
+      toolResults: [{ content: "text" }],
+      tokensIn: 4,
+      tokensOut: 1,
+    },
+    {
+      idx: 2,
+      type: "agent_round",
+      content: { cumulativeInput: 7, cumulativeOutput: 4 },
+      text: "",
+      toolCalls: [{ name: "submit" }],
+      toolResults: [{ content: "submitted" }],
+      tokensIn: 3,
+      tokensOut: 3,
+    },
+  ];
+  await expect(
+    database.recordSteps(id, [steps[0], steps[0]]),
+  ).rejects.toMatchObject({ code: "23505" });
+  const sql = `SELECT idx, type, content, text, tool_calls AS "toolCalls",
+               tool_results AS "toolResults", tokens_in AS "tokensIn", tokens_out AS "tokensOut"
+               FROM steps WHERE run_id = $1 ORDER BY idx`;
+  expect((await queries.query(sql, [id])).rows).toEqual([]);
+  await database.recordSteps(id, steps);
+  expect((await queries.query(sql, [id])).rows).toEqual(steps);
+});
+
 test("records a verdict and automatically stores its task", async ({
   skip,
 }) => {
@@ -151,6 +212,11 @@ test("records a verdict and automatically stores its task", async ({
     costUsd: 0,
     patch: "candidate patch",
     output: "Target test failed",
+    stopReason: null,
+    rounds: null,
+    modelCalls: null,
+    cachedCalls: null,
+    config: null,
   });
   const {
     rows: [row],

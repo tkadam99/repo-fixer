@@ -3,6 +3,9 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "bin": {
+    "agent": "./dist/bin.js"
+  },
   "exports": {
     "types": "./dist/index.d.ts",
     "import": "./dist/index.js"

@@ -7,4 +7,4 @@ export type { PreparedWorkspace, PrepareOptions } from "./workspace.js";
 export { runTask, targetCommand } from "./run.js";
 export type { RunTaskOptions, TaskRunResult } from "./run.js";
 export { createDatabase } from "./db.js";
-export type { Database, RunMeta, StoredRun } from "./db.js";
+export type { Database, RunMeta, StepRecord, StoredRun } from "./db.js";

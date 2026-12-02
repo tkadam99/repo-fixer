@@ -22,6 +22,7 @@
     "llm:smoke": "npm run build --workspace @repo-fixer/llm && tsc -p scripts/tsconfig.json && node --env-file=.env scripts/dist/llm-smoke.js",
     "db:up": "docker compose up -d --wait postgres",
     "harness": "npm run build --workspace @repo-fixer/harness && node --env-file=.env packages/harness/dist/bin.js",
+    "agent": "node packages/agent/dist/bin.js",
     "task:patch": "npm run build && tsc -p scripts/tsconfig.json && node scripts/dist/make-reference-patch.js",
     "db:down": "docker compose down",
     "db:reset": "docker compose down -v && npm run db:up && npm run db:schema",

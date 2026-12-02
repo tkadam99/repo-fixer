@@ -15,3 +15,4 @@ export type {
   StopReason,
 } from "./agent.js";
 export { defaultPrompt, getPrompt, prompts } from "./prompts.js";
+export { recordAgentRun } from "./record.js";
