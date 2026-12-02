@@ -8,6 +8,7 @@ import type { LoadedTask } from "@repo-fixer/harness";
 import type { CompleteResponse, LlmClient, ToolCall } from "@repo-fixer/llm";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { defaultPrompt, runAgent, startSession } from "../src/index.js";
+import { createToolbox } from "@repo-fixer/tools";
 
 vi.setConfig({ testTimeout: 60_000 });
 vi.mock(import("@repo-fixer/harness"), async (importOriginal) => {
@@ -246,6 +247,7 @@ test.each([4, 6])(
       maxConsecutiveToolErrors: 6,
       roundWarning: false,
       runTests: false,
+      toolMode: "direct",
     });
     if (count === 4) {
       expect(result).toMatchObject({ stopReason: "submitted", rounds: 2 });
@@ -284,6 +286,7 @@ test.each([true, false])(
       maxConsecutiveToolErrors: 8,
       roundWarning,
       runTests: false,
+      toolMode: "direct",
     });
     const warningMessage = { role: "user", content: warning };
     for (const request of llm.requests.slice(0, 2)) {
@@ -452,6 +455,60 @@ test.each([true, false])(
   },
 );
 
+test("keeps the default model request identical to direct toolbox definitions", async () => {
+  const task = await fixture();
+  const implicit = scriptedClient(completion([submit]));
+  const explicit = scriptedClient(completion([submit]));
+  await runAgent({ task, llm: implicit, tmpRoot });
+  await runAgent({ task, llm: explicit, tmpRoot, toolMode: "direct" });
+  expect(implicit.requests).toEqual(explicit.requests);
+  expect(implicit.requests[0].tools).toEqual(
+    createToolbox({
+      workspaceDir: task.repoDir,
+      protectedPaths: task.restorePaths,
+    }).definitions,
+  );
+});
+
+test("uses the local workspace suite with MCP file tools and cleans up the workspace", async () => {
+  const task = await fixture();
+  const suite = vi.mocked(runWorkspaceSuite);
+  suite.mockClear();
+  suite.mockResolvedValueOnce("1 passed");
+  const llm = scriptedClient(
+    completion([edit, tool("suite", "run_tests")]),
+    completion([submit]),
+  );
+  const result = await runAgent({
+    task,
+    llm,
+    tmpRoot,
+    runTests: true,
+    toolMode: "mcp",
+  });
+  expect(result.config).toMatchObject({ toolMode: "mcp", runTests: true });
+  expect(result.stopReason).toBe("submitted");
+  expect(result.patch).toContain("+value = 2");
+  expect(result.steps[0].toolResults[1]).toMatchObject({
+    content: "1 passed",
+    isError: false,
+  });
+  expect(suite).toHaveBeenCalledExactlyOnceWith(
+    task,
+    expect.stringContaining("repo-fixer-ws-"),
+    { tmpRoot },
+  );
+});
+
+test("cleans up the workspace when MCP setup is followed by an issue read failure", async () => {
+  const task = { ...(await fixture()), issuePath: join(tmpRoot, "missing.md") };
+  const llm = scriptedClient();
+  await expect(
+    runAgent({ task, llm, tmpRoot, toolMode: "mcp" }),
+  ).rejects.toMatchObject({ code: "ENOENT" });
+  expect(llm.complete).not.toHaveBeenCalled();
+});
+
 test("run_tests sees the py-003 failure with original tests and pytest configuration", async ({
   skip,
 }) => {
@@ -503,35 +560,37 @@ test("run_tests sees the py-003 failure with original tests and pytest configura
   expect(output).toContain("test_null_email_is_blank");
 });
 
-test("resolves real pagination with the patch from a scripted agent edit", async ({
-  skip,
-}) => {
-  if (!(await pythonSandboxAvailable())) {
-    const reason =
-      "Agent pagination integration skipped: Docker or repo-fixer-python image unavailable.";
-    process.stderr.write(`${reason}\n`);
-    skip(reason);
-  }
-  const task = await loadTask(
-    fileURLToPath(
-      new URL("../../../bench/tasks/py-001-pagination/", import.meta.url),
-    ),
-  );
-  const llm = scriptedClient(
-    completion([
-      tool("edit", "edit_file", {
-        path: "src/pagination.py",
-        old_string: "    return total_items // per_page",
-        new_string: "    return (total_items + per_page - 1) // per_page",
-      }),
-    ]),
-    completion([submit]),
-  );
-  const result = await runAgent({ task, llm, tmpRoot });
-  expect(result.stopReason).toBe("submitted");
-  const verdict = await runTask(task, result.patch, { tmpRoot });
-  expect(verdict, verdict.output).toMatchObject({
-    resolved: true,
-    patchTouchedTests: false,
-  });
-}, 120_000);
+test.for(["direct", "mcp"] as const)(
+  "resolves real pagination with the patch from a scripted agent edit (%s)",
+  { timeout: 120_000 },
+  async (toolMode, { skip }) => {
+    if (!(await pythonSandboxAvailable())) {
+      const reason =
+        "Agent pagination integration skipped: Docker or repo-fixer-python image unavailable.";
+      process.stderr.write(`${reason}\n`);
+      skip(reason);
+    }
+    const task = await loadTask(
+      fileURLToPath(
+        new URL("../../../bench/tasks/py-001-pagination/", import.meta.url),
+      ),
+    );
+    const llm = scriptedClient(
+      completion([
+        tool("edit", "edit_file", {
+          path: "src/pagination.py",
+          old_string: "    return total_items // per_page",
+          new_string: "    return (total_items + per_page - 1) // per_page",
+        }),
+      ]),
+      completion([submit]),
+    );
+    const result = await runAgent({ task, llm, tmpRoot, toolMode });
+    expect(result.stopReason).toBe("submitted");
+    const verdict = await runTask(task, result.patch, { tmpRoot });
+    expect(verdict, verdict.output).toMatchObject({
+      resolved: true,
+      patchTouchedTests: false,
+    });
+  },
+);

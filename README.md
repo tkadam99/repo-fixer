@@ -60,6 +60,8 @@ flowchart LR
 
 See the [MCP server guide](packages/mcp-server/README.md) for setup and its host-command safety notes.
 
+The agent uses the in-process toolbox by default. With `--tools mcp`, it sends repository file tool calls over stdio to its own MCP server, rooted at the temporary workspace. In MCP mode, `run_tests` still runs locally through the agent's Docker sandbox.
+
 ## Benchmark
 
 Each task starts with one injected bug and one failing target test. Most bugs are one-line changes. `py-008-discount-mutation` is the multi-line exception. The agent reads the symptom-only `issue.md` and works on a copy of `repo/`. The task manifest, `reference.patch`, and `description.md` live alongside `repo/`, outside the agent's workspace.

@@ -29,8 +29,8 @@ export interface CliDeps {
 
 const bench = fileURLToPath(new URL("../../../bench/tasks/", import.meta.url));
 const usage = [
-  "Usage: agent run --task <id> [--prompt v1|v2|v3] [--round-warning] [--run-tests] [--max-rounds N] [--namespace X] [--no-db] [--allow-held-out] [--json]",
-  "       agent run-dev [--prompt v1|v2|v3] [--round-warning] [--run-tests] [--namespace X] [--no-db] [--json]",
+  "Usage: agent run --task <id> [--prompt v1|v2|v3] [--round-warning] [--run-tests] [--tools direct|mcp] [--max-rounds N] [--namespace X] [--no-db] [--allow-held-out] [--json]",
+  "       agent run-dev [--prompt v1|v2|v3] [--round-warning] [--run-tests] [--tools direct|mcp] [--namespace X] [--no-db] [--json]",
 ].join("\n");
 
 function parseCommand(args: string[]) {
@@ -41,6 +41,7 @@ function parseCommand(args: string[]) {
     prompt: { type: "string" },
     "round-warning": { type: "boolean" },
     "run-tests": { type: "boolean" },
+    tools: { type: "string" },
     namespace: { type: "string" },
     "no-db": { type: "boolean" },
     json: { type: "boolean" },
@@ -81,12 +82,17 @@ function parseCommand(args: string[]) {
   ) {
     throw new Error("--max-rounds must be a positive integer.");
   }
+  const tools = values.tools ?? "direct";
+  if (tools !== "direct" && tools !== "mcp")
+    throw new Error("--tools must be direct or mcp.");
+  const toolMode: "direct" | "mcp" = tools;
   return {
     taskId,
     maxRounds,
     prompt: getPrompt(values.prompt ?? "v1"),
     roundWarning: values["round-warning"] ?? false,
     runTests: values["run-tests"] ?? false,
+    toolMode,
     namespace: values.namespace ?? "agent",
     noDb: values["no-db"] ?? false,
     allowHeldOut: values["allow-held-out"] ?? false,
@@ -130,7 +136,8 @@ export async function main(
   let db: Database | undefined;
   let exitCode = 0;
   const model = process.env.LLM_MODEL?.trim() ?? "";
-  const { maxRounds, prompt, roundWarning, runTests, namespace } = options;
+  const { maxRounds, prompt, roundWarning, runTests, toolMode, namespace } =
+    options;
 
   async function evaluate(task: LoadedTask, llm: LlmClient): Promise<number> {
     let result: AgentResult | undefined;
@@ -144,6 +151,7 @@ export async function main(
         prompt,
         roundWarning,
         runTests,
+        toolMode,
         maxRounds,
       });
       if (result.stopReason === "llm_error") {

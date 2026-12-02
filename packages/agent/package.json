@@ -14,6 +14,7 @@
     "build": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@repo-fixer/core": "0.0.0",
     "@repo-fixer/harness": "0.0.0",
     "@repo-fixer/llm": "0.0.0",

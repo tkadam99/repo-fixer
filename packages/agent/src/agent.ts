@@ -6,6 +6,7 @@ import { defaultPrompt } from "./prompts.js";
 import { startSession } from "./session.js";
 import type { Session } from "./session.js";
 import { createToolbox, type ToolResult } from "@repo-fixer/tools";
+import { createMcpToolbox } from "./mcp-tools.js";
 
 export type StopReason =
   "submitted" | "no_tool_calls" | "round_limit" | "tool_errors" | "llm_error";
@@ -39,6 +40,7 @@ export interface AgentOptions {
   maxConsecutiveToolErrors?: number; // default 6
   roundWarning?: boolean;
   runTests?: boolean;
+  toolMode?: "direct" | "mcp";
   tmpRoot?: string;
 }
 
@@ -57,6 +59,7 @@ export interface AgentResult {
     maxConsecutiveToolErrors: number;
     roundWarning: boolean;
     runTests: boolean;
+    toolMode: "direct" | "mcp";
   };
   errorMessage?: string;
 }
@@ -119,20 +122,26 @@ export async function runAgent(options: AgentOptions): Promise<AgentResult> {
     maxConsecutiveToolErrors = DEFAULT_MAX_CONSECUTIVE_TOOL_ERRORS,
     roundWarning = false,
     runTests = false,
+    toolMode = "direct",
     tmpRoot,
   } = options;
 
   let session: Session | undefined;
+  let mcpToolbox: Awaited<ReturnType<typeof createMcpToolbox>> | undefined;
   try {
     session = await openSession(task, { tmpRoot });
     const { workspaceDir } = session;
-    const toolbox = createToolbox({
-      workspaceDir,
-      protectedPaths: task.restorePaths,
-      ...(runTests && {
-        runTests: () => runWorkspaceSuite(task, workspaceDir, { tmpRoot }),
-      }),
-    });
+    const toolOptions = { workspaceDir, protectedPaths: task.restorePaths };
+    const runSuite = runTests
+      ? () => runWorkspaceSuite(task, workspaceDir, { tmpRoot })
+      : undefined;
+    const toolbox =
+      toolMode === "mcp"
+        ? (mcpToolbox = await createMcpToolbox({
+            ...toolOptions,
+            extraTools: runSuite,
+          }))
+        : createToolbox({ ...toolOptions, runTests: runSuite });
 
     const [issueText, topLevel] = await Promise.all([
       readFile(task.issuePath, "utf8"),
@@ -287,10 +296,20 @@ export async function runAgent(options: AgentOptions): Promise<AgentResult> {
       cachedCalls,
       steps,
       promptVersion: prompt.version,
-      config: { maxRounds, maxConsecutiveToolErrors, roundWarning, runTests },
+      config: {
+        maxRounds,
+        maxConsecutiveToolErrors,
+        roundWarning,
+        runTests,
+        toolMode,
+      },
       ...(errorMessage ? { errorMessage } : {}),
     };
   } finally {
-    await session?.cleanup();
+    try {
+      await mcpToolbox?.close();
+    } finally {
+      await session?.cleanup();
+    }
   }
 }

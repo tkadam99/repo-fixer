@@ -13,6 +13,7 @@ const config = {
   maxConsecutiveToolErrors: 6,
   roundWarning: false,
   runTests: false,
+  toolMode: "direct" as const,
 };
 const result: AgentResult = {
   patch: "candidate patch",
@@ -221,6 +222,32 @@ test("treats usage errors and grader infrastructure verdicts as exit 2", async (
     failure: "error",
   });
   expect(await main([...single, "--no-db"], deps)).toBe(2);
+});
+
+test.for([single, ["run-dev"]])(
+  "passes --tools mcp through and records the tool mode for %j",
+  async (args) => {
+    const { deps, db } = fixture();
+    const mcpConfig = { ...config, toolMode: "mcp" as const };
+    deps.runAgent.mockResolvedValue({ ...result, config: mcpConfig });
+    expect(await main([...args, "--tools", "mcp"], deps)).toBe(0);
+    expect(deps.runAgent).toHaveBeenCalled();
+    for (const [options] of deps.runAgent.mock.calls) {
+      expect(options.toolMode).toBe("mcp");
+    }
+    expect(db.recordRun).toHaveBeenCalled();
+    for (const [, , meta] of db.recordRun.mock.calls) {
+      expect(meta?.config).toEqual(mcpConfig);
+    }
+  },
+);
+
+test("rejects an invalid tool mode as a usage error", async () => {
+  const { deps, stderr } = fixture();
+  expect(await main([...single, "--tools", "foo"], deps)).toBe(2);
+  expect(stderr.join("\n")).toContain("--tools must be direct or mcp.");
+  expect(stderr.join("\n")).toContain("[--tools direct|mcp]");
+  expect(deps.createClient).not.toHaveBeenCalled();
 });
 
 test.for([single, ["run-dev"]])(
