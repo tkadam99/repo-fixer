@@ -43,6 +43,20 @@ CREATE TABLE IF NOT EXISTS steps (
   UNIQUE (run_id, idx)
 );
 
+ALTER TABLE runs
+  ADD COLUMN IF NOT EXISTS stop_reason text,
+  ADD COLUMN IF NOT EXISTS rounds integer,
+  ADD COLUMN IF NOT EXISTS model_calls integer,
+  ADD COLUMN IF NOT EXISTS cached_calls integer,
+  ADD COLUMN IF NOT EXISTS config jsonb;
+
+ALTER TABLE steps
+  ADD COLUMN IF NOT EXISTS text text,
+  ADD COLUMN IF NOT EXISTS tool_calls jsonb,
+  ADD COLUMN IF NOT EXISTS tool_results jsonb,
+  ADD COLUMN IF NOT EXISTS tokens_in integer,
+  ADD COLUMN IF NOT EXISTS tokens_out integer;
+
 CREATE INDEX IF NOT EXISTS runs_task_id_idx ON runs (task_id);
 CREATE INDEX IF NOT EXISTS runs_started_at_idx ON runs (started_at);
 CREATE INDEX IF NOT EXISTS steps_run_id_idx ON steps (run_id);
