@@ -2,7 +2,7 @@
 
 repo-fixer is an LLM agent that fixes bugs in small Python projects from symptom-only issue reports. The harness grades each proposed patch by running tests in a Docker sandbox with no network. The hand-built benchmark has 12 tasks.
 
-**Built** — Docker sandbox, LLM client with a disk cache and rate limiting, grading harness, 12-task benchmark, agent loop and toolbox, Postgres recording, agent CLI, opt-in `run_tests`, and a local MCP server.
+**Built** — Docker sandbox, LLM client with a disk cache and rate limiting, grading harness, 12-task benchmark, agent loop and toolbox, Postgres recording, agent CLI, opt-in `run_tests`, a local MCP server ([on npm](https://www.npmjs.com/package/@tkadam99/repo-fixer-mcp)), and an issue-to-draft-PR command.
 
 ## Results
 
@@ -36,6 +36,7 @@ The only setup that improved the dev score enabled test feedback with `run_tests
 - In two identical py-001 runs, rounds 1-5 replayed from the cache and round 6 was a live call both times, so the round-6 request differed. The likely cause is variable text in the round-5 run_tests result (unconfirmed: stored steps truncate tool results to 500 characters). Runs with --run-tests therefore do not replay fully from the cache.
 - The final configuration was chosen on dev, so its dev results are optimistic.
 - The tests accept any patch that passes. For `py-001`, an agent patch importing and using `math.ceil` passed the same tests as the one-line reference fix. A source patch could also special-case pytest.
+- The held-out tasks' reference fixes are now public in this repo, so the held-out result can no longer be treated as a blind test for anyone who reruns it.
 - Google may use free-tier prompts to improve its products. The evaluation sends only public benchmark content.
 
 ## Architecture
@@ -64,6 +65,14 @@ flowchart LR
 | `mcp-server` | Local stdio server that exposes the shared toolbox to MCP clients                           |
 
 See the [MCP server guide](packages/mcp-server/README.md) for setup and its host-command safety notes.
+
+Run it from npm against any Python repo:
+
+```sh
+npx @tkadam99/repo-fixer-mcp --root /path/to/python/repo
+```
+
+(Read-only by default. Edits need `--allow-edits` and test running needs `--test-command`. See the guide for the host-execution warning.)
 
 The agent uses the in-process toolbox by default. With `--tools mcp`, it sends repository file tool calls over stdio to its own MCP server, rooted at the temporary workspace. In MCP mode, `run_tests` still runs locally through the agent's Docker sandbox.
 
@@ -183,7 +192,9 @@ npm run typecheck
 
 ## Demo
 
-A demo is planned.
+A real run: the agent read [issue #1](https://github.com/tkadam99/repo-fixer-demo/issues/1) in a small demo repo and opened [draft PR #2](https://github.com/tkadam99/repo-fixer-demo/pull/2). I reviewed it before opening it.
+
+![Diff the agent proposed in draft PR <span class=](assets/fix-issue-diff.png)#2#2" />
 
 ## Roadmap (planned)
 
