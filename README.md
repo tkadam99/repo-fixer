@@ -10,13 +10,16 @@ These runs used `gemini-3.5-flash-lite` at temperature 0 on Python tasks.
 
 ### Dev (n=9)
 
-| Setup                       | Resolved     | Avg. tokens per run | Avg. rounds |
-| --------------------------- | ------------ | ------------------- | ----------- |
-| v1 baseline                 | 7/9          | 13.3k               | 8.8         |
-| v1 + round warning          | 7/9          | —                   | —           |
-| v2                          | 7/9          | 13.6k               | 8.8         |
-| v3 + `run_tests`            | 8/9          | 17.1k               | 10.1        |
-| v3 + `run_tests`, 20 rounds | 9/9 inferred | —                   | —           |
+| Setup                            | Resolved     | Avg. tokens per run | Avg. rounds |
+| -------------------------------- | ------------ | ------------------- | ----------- |
+| v1 baseline                      | 7/9          | 13.3k               | 8.8         |
+| v1 + round warning               | 7/9          | —                   | —           |
+| v2                               | 7/9          | 13.6k               | 8.8         |
+| v3 + `run_tests`                 | 8/9          | 17.1k               | 10.1        |
+| v3 + `run_tests`, MCP, 12 rounds | 8/9          | 18.1k               | 10.1        |
+| v3 + `run_tests`, 20 rounds      | 9/9 inferred | —                   | —           |
+
+Through its own MCP server (`--tools mcp`, `exp-mcp` and `exp-mcp-retry`), the agent matched the direct-mode result (`exp-runtests`): 8/9 resolved and 10.1 average rounds. `py-002` hit the 12-round limit in both modes. Average input tokens were about 18,100 through MCP and 17,072 in direct mode, a small gap that could be run-to-run noise.
 
 Only `py-002` was rerun with 20 rounds. It resolved in 17 rounds. The other eight dev tasks resolved in 11 rounds or fewer under the earlier cap, so their 20-round outcomes are inferred.
 
@@ -28,7 +31,9 @@ The only setup that improved the dev score enabled test feedback with `run_tests
 
 ## Limits
 
-- The benchmark covers 12 Python tasks and one model. Each configuration has one run per task, with the disclosed `py-012` retry. Temperature 0 and cached replays give no estimate of run-to-run variance.
+- The benchmark covers 12 Python tasks and one model. Each configuration has one run per task, with the disclosed `py-012` and `py-001` retries. Temperature 0 and cached replays give no estimate of run-to-run variance.
+- The first MCP `py-001` attempt (`exp-mcp`) had a grader infrastructure error and produced no verdict. The retry (`exp-mcp-retry`) reached the 12-round limit and produced a passing patch. The MCP score uses that retry's verdict.
+- In two identical py-001 runs, rounds 1-5 replayed from the cache and round 6 was a live call both times, so the round-6 request differed. The likely cause is variable text in the round-5 run_tests result (unconfirmed: stored steps truncate tool results to 500 characters). Runs with --run-tests therefore do not replay fully from the cache.
 - The final configuration was chosen on dev, so its dev results are optimistic.
 - The tests accept any patch that passes. For `py-001`, an agent patch importing and using `math.ceil` passed the same tests as the one-line reference fix. A source patch could also special-case pytest.
 - Google may use free-tier prompts to improve its products. The evaluation sends only public benchmark content.
