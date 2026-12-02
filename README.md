@@ -1,0 +1,170 @@
+# repo-fixer
+
+repo-fixer is an LLM agent that fixes bugs in small Python projects from symptom-only issue reports. The harness grades each proposed patch by running tests in a Docker sandbox with no network. The hand-built benchmark has 12 tasks.
+
+**Built** — Docker sandbox, LLM client with a disk cache and rate limiting, grading harness, 12-task benchmark, agent loop and toolbox, Postgres recording, agent CLI, and opt-in `run_tests`.
+
+## Results
+
+These runs used `gemini-3.5-flash-lite` at temperature 0 on Python tasks.
+
+### Dev (n=9)
+
+| Setup                       | Resolved     | Avg. tokens per run | Avg. rounds |
+| --------------------------- | ------------ | ------------------- | ----------- |
+| v1 baseline                 | 7/9          | 13.3k               | 8.8         |
+| v1 + round warning          | 7/9          | —                   | —           |
+| v2                          | 7/9          | 13.6k               | 8.8         |
+| v3 + `run_tests`            | 8/9          | 17.1k               | 10.1        |
+| v3 + `run_tests`, 20 rounds | 9/9 inferred | —                   | —           |
+
+Only `py-002` was rerun with 20 rounds. It resolved in 17 rounds. The other eight dev tasks resolved in 11 rounds or fewer under the earlier cap, so their 20-round outcomes are inferred.
+
+### Held-out (n=3)
+
+**3/3 resolved** with v3, `run_tests`, and a 20-round cap. The first `py-012` attempt stopped with a model API error (`llm_error`) after 3 rounds. The task resolved on one retry with identical settings. Both attempts are stored in Postgres.
+
+The only setup that improved the dev score enabled test feedback with `run_tests` and added a prompt line telling the agent to use it. It resolved `py-003`, where the agent had previously tried to patch the wrong function. The prompt-only variant and round warning showed no measurable gain. `py-002` hit the 12-round cap after spending its first eight rounds searching and listing files, including repeated discovery.
+
+## Limits
+
+- The benchmark covers 12 Python tasks and one model. Each configuration has one run per task, with the disclosed `py-012` retry. Temperature 0 and cached replays give no estimate of run-to-run variance.
+- The final configuration was chosen on dev, so its dev results are optimistic.
+- The tests accept any patch that passes. For `py-001`, an agent patch importing and using `math.ceil` passed the same tests as the one-line reference fix. A source patch could also special-case pytest.
+- Google may use free-tier prompts to improve its products. The evaluation sends only public benchmark content.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    CLI[Agent CLI] --> Agent[Agent loop]
+    Agent --> LLM[LLM client with disk cache and rate limiter]
+    LLM --> Gemini[Gemini]
+    Agent --> Tools[Toolbox]
+    Tools --> Workspace[Temporary Git workspace]
+    Agent --> Patch[Candidate patch]
+    Patch --> Harness[Evaluation harness]
+    Harness --> Sandbox[Docker sandbox with no network]
+    Sandbox --> Verdict[Verdict]
+    Verdict --> DB[(Postgres)]
+```
+
+| Package   | Role                                                                                        |
+| --------- | ------------------------------------------------------------------------------------------- |
+| `core`    | Shared task and run types                                                                   |
+| `harness` | Loads tasks, prepares workspaces, grades patches in Docker, and provides Postgres recording |
+| `llm`     | OpenAI-compatible HTTP client with retries, rate limits, and a disk cache                   |
+| `agent`   | CLI, prompts, model-and-tool loop, and workspace tools                                      |
+
+## Benchmark
+
+Each task starts with one injected bug and one failing target test. Most bugs are one-line changes. `py-008-discount-mutation` is the multi-line exception. The agent reads the symptom-only `issue.md` and works on a copy of `repo/`. The task manifest, `reference.patch`, and `description.md` live alongside `repo/`, outside the agent's workspace.
+
+Before grading, the harness restores `tests/` and `pytest.ini` and runs pytest with `--noconftest`. It runs the target test first, then the full suite unless the target times out. It checks the timeout flag first, then maps pytest exit code `0` to pass, `1` to test failure, and `5` to no tests collected. Other codes and a missing exit code are errors. A patch resolves a task when both the target and the suite pass.
+
+The `run-all` check verifies that the empty patch fails the target and the reference patch resolves the task without touching protected paths. The held-out tasks are `py-004-adjacent-slots`, `py-009-average-division`, and `py-012-stale-stock`.
+
+| Task ID                    | Category            | Difficulty | Split   |
+| -------------------------- | ------------------- | ---------- | ------- |
+| `py-001-pagination`        | off-by-one          | easy       | dev     |
+| `py-002-config-defaults`   | falsy-default       | medium     | dev     |
+| `py-003-null-email`        | none-handling       | easy       | dev     |
+| `py-004-adjacent-slots`    | boundary-condition  | medium     | heldout |
+| `py-005-shared-default`    | mutable-default     | easy       | dev     |
+| `py-006-tie-order`         | sort-tie-break      | easy       | dev     |
+| `py-007-username-regex`    | regex-anchor        | medium     | dev     |
+| `py-008-discount-mutation` | input-mutation      | medium     | dev     |
+| `py-009-average-division`  | integer-division    | easy       | heldout |
+| `py-010-window-range`      | comparison-operator | easy       | dev     |
+| `py-011-free-shipping`     | boolean-logic       | medium     | dev     |
+| `py-012-stale-stock`       | cross-file-key      | hard       | heldout |
+
+## Agent and sandbox safety
+
+The sandbox runs tests with these Docker controls:
+
+- `--network none` and `--pull never` disable container networking and require a local image.
+- `--memory`, `--memory-swap`, `--cpus`, and `--pids-limit` cap resources.
+- `--read-only` makes the container filesystem read-only. `--tmpfs` gives `/tmp` writable space with `nosuid`, `nodev`, and `noexec`.
+- `--cap-drop ALL`, `--security-opt no-new-privileges`, and `--user sandbox:sandbox` limit privileges.
+- `--mount` binds the fixture read-only at `/workspace` with recursive mounts disabled. `--workdir /workspace` sets the test directory.
+- `--log-driver none` disables Docker log persistence. The runner bounds captured output and uses a unique `--name` to stop the container on timeout. `--rm` removes it when it exits.
+
+The toolbox confines file paths to the workspace, rejects symlinks, hides `.git`, and refuses edits to `tests/` and `pytest.ini`. The optional `run_tests` tool runs a fixed command in the sandbox and takes no model-supplied arguments. The CLI requires `--allow-held-out` for single held-out runs and only selects dev tasks for batches. The CLI and recorder redact API keys and database connection strings from diagnostics and recorded output.
+
+Tests cover path escapes, symlinks, protected-path aliases, secret redaction, and the held-out guard. Docker integration tests cover attempts to alter grading via tests, conftest hooks, or pytest configuration, plus timeout cleanup. Containers share the host kernel.
+
+## Quick start
+
+Install a supported Node.js version (20.19+, 22.13+, or 24+, on the supported release lines), Git, and Docker with Compose. Get a free-tier Gemini API key for live runs.
+
+From the repo root, install dependencies:
+
+```sh
+npm install
+```
+
+Copy `.env.example` to `.env`. For live runs, set `LLM_API_KEY` and `LLM_MODEL` in `.env`. The example already sets Gemini's OpenAI-compatible endpoint and the local database URL. Keep `.env` private.
+
+```sh
+npm run db:up
+npm run db:schema
+npm run sandbox:build
+npm run build
+```
+
+Check all benchmark fixtures without model requests or database writes. This command needs `.env` to exist but works with a blank API key.
+
+```sh
+npm run harness -- run-all --no-db
+```
+
+Run the agent on one dev task or on the dev split:
+
+```sh
+npm run agent -- run --task py-001-pagination --prompt v3 --run-tests --max-rounds 20 --namespace local-single
+npm run agent -- run-dev --prompt v3 --run-tests --namespace local-dev
+```
+
+`--prompt` selects `v1`, `v2`, or `v3`. `--run-tests` enables sandboxed test feedback. `--namespace` labels Postgres runs and `--no-db` skips recording. `--max-rounds` and `--allow-held-out` apply only to `run`. Both commands use a 12-round cap by default.
+
+## Cost
+
+The evaluation is designed to cost $0 using Gemini's free tier, the response cache, local Docker, and local Postgres. To use the 12 requests/minute and 400 requests/day settings, set `LLM_REQUESTS_PER_MINUTE` to `12` and `LLM_REQUESTS_PER_DAY` to `400` in `.env`. The template starts at 10 requests/minute and 400 requests/day.
+
+## Repo layout and testing
+
+| Path           | Contents                                             |
+| -------------- | ---------------------------------------------------- |
+| `packages/`    | TypeScript workspaces                                |
+| `bench/tasks/` | Python fixtures, test manifests, and reference fixes |
+| `docker/`      | Sandbox Dockerfiles                                  |
+| `db/`          | Postgres schema                                      |
+| `scripts/`     | Manual checks and reference patch tooling            |
+
+The full test suite takes about two minutes and needs the Docker sandbox image and local Postgres. Integration cases skip when the required services or image are unavailable.
+
+```sh
+npm test
+npm run lint
+npm run typecheck
+```
+
+## Demo
+
+A demo is planned.
+
+## Roadmap (planned)
+
+- MCP server
+- Issue-to-PR flow
+- AST-aware retrieval
+- Dashboard
+- CI gate
+
+## What I would do differently
+
+- Add more tasks and repeat fresh runs per task to measure variance.
+- Add JavaScript tasks with a target-test selection mechanism for that stack.
+- Add checks for behavior outside the target case so narrow patches are easier to detect.
+- Set the round budget before measuring the final configuration and apply it consistently across tasks.
