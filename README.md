@@ -2,7 +2,7 @@
 
 repo-fixer is an LLM agent that fixes bugs in small Python projects from symptom-only issue reports. The harness grades each proposed patch by running tests in a Docker sandbox with no network. The hand-built benchmark has 12 tasks.
 
-**Built** — Docker sandbox, LLM client with a disk cache and rate limiting, grading harness, 12-task benchmark, agent loop and toolbox, Postgres recording, agent CLI, and opt-in `run_tests`.
+**Built** — Docker sandbox, LLM client with a disk cache and rate limiting, grading harness, 12-task benchmark, agent loop and toolbox, Postgres recording, agent CLI, opt-in `run_tests`, and a local MCP server.
 
 ## Results
 
@@ -49,13 +49,16 @@ flowchart LR
     Verdict --> DB[(Postgres)]
 ```
 
-| Package   | Role                                                                                        |
-| --------- | ------------------------------------------------------------------------------------------- |
-| `core`    | Shared task and run types                                                                   |
-| `harness` | Loads tasks, prepares workspaces, grades patches in Docker, and provides Postgres recording |
-| `llm`     | OpenAI-compatible HTTP client with retries, rate limits, and a disk cache                   |
-| `tools`   | Shared workspace toolbox                                                                    |
-| `agent`   | CLI, prompts, and model-and-tool loop                                                       |
+| Package      | Role                                                                                        |
+| ------------ | ------------------------------------------------------------------------------------------- |
+| `core`       | Shared task and run types                                                                   |
+| `harness`    | Loads tasks, prepares workspaces, grades patches in Docker, and provides Postgres recording |
+| `llm`        | OpenAI-compatible HTTP client with retries, rate limits, and a disk cache                   |
+| `tools`      | Shared workspace toolbox                                                                    |
+| `agent`      | CLI, prompts, and model-and-tool loop                                                       |
+| `mcp-server` | Local stdio server that exposes the shared toolbox to MCP clients                           |
+
+See the [MCP server guide](packages/mcp-server/README.md) for setup and its host-command safety notes.
 
 ## Benchmark
 
@@ -157,7 +160,6 @@ A demo is planned.
 
 ## Roadmap (planned)
 
-- MCP server
 - Issue-to-PR flow
 - AST-aware retrieval
 - Dashboard

@@ -8,10 +8,11 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { TextDecoder } from "node:util";
 import type { ToolCall, ToolDef } from "@repo-fixer/llm";
+import { createWorkspaceRedaction } from "./redact.js";
+import { symbolDefinition, symbolLanguage } from "./symbols.js";
 
 export interface ToolboxLimits {
   maxOutputChars: number;
@@ -25,6 +26,7 @@ export interface ToolboxOptions {
   protectedPaths: readonly string[];
   limits?: Partial<ToolboxLimits>;
   runTests?: () => Promise<string>;
+  searchSymbols?: boolean;
 }
 
 export interface ToolResult {
@@ -67,6 +69,14 @@ const tools = {
       "Find a literal substring (not a regular expression) in text files. Results look like 'path:line: text'.",
     fields: { pattern: "string", path: "optionalString" },
   },
+  search_symbols: {
+    description: "Find function and class definitions by case-sensitive name.",
+    fields: {
+      name: "string",
+      path: "optionalString",
+      prefix: "optionalBoolean",
+    },
+  },
   edit_file: {
     description:
       "Replace one occurrence of old_string with new_string. old_string must match the file text exactly and occur once; copy it without any 'N: ' line-number prefix.",
@@ -96,15 +106,24 @@ type Arguments<Name extends ToolName> = {
     Key in keyof Fields<Name> as Fields<Name>[Key] extends "string"
       ? never
       : Key
-  ]?: Fields<Name>[Key] extends "optionalInteger" ? number : string;
+  ]?: Fields<Name>[Key] extends "optionalInteger"
+    ? number
+    : Fields<Name>[Key] extends "optionalBoolean"
+      ? boolean
+      : string;
 };
 
 class ToolError extends Error {}
 class UnreadableTextError extends ToolError {}
 
-function definitions(includeRunTests: boolean): ToolDef[] {
+function definitions(
+  includeRunTests: boolean,
+  includeSearchSymbols: boolean,
+): ToolDef[] {
   const names = (Object.keys(tools) as ToolName[]).filter(
-    (name) => name !== "run_tests" || includeRunTests,
+    (name) =>
+      (name !== "run_tests" || includeRunTests) &&
+      (name !== "search_symbols" || includeSearchSymbols),
   );
   return names.map((name) => {
     const { description, fields } = tools[name];
@@ -119,7 +138,7 @@ function definitions(includeRunTests: boolean): ToolDef[] {
             key,
             type === "optionalInteger"
               ? { type: "integer", minimum: 1 }
-              : { type: "string" },
+              : { type: type === "optionalBoolean" ? "boolean" : "string" },
           ]),
         ),
         required: entries
@@ -140,7 +159,7 @@ function argumentsFor<Name extends ToolName>(
     throw error;
   const fields = tools[name].fields;
   const input = value as Record<string, unknown>;
-  const validated: Record<string, string | number> = {};
+  const validated: Record<string, unknown> = {};
   if (Object.keys(input).some((field) => !Object.hasOwn(fields, field)))
     throw error;
   for (const [key, type] of Object.entries(fields)) {
@@ -149,13 +168,15 @@ function argumentsFor<Name extends ToolName>(
       continue;
     }
     const item = input[key];
-    if (
-      type === "optionalInteger"
-        ? typeof item !== "number" || !Number.isSafeInteger(item) || item < 1
-        : typeof item !== "string"
-    )
+    if (type === "optionalInteger") {
+      if (typeof item !== "number" || !Number.isSafeInteger(item) || item < 1)
+        throw error;
+    } else if (
+      typeof item !== (type === "optionalBoolean" ? "boolean" : "string")
+    ) {
       throw error;
-    validated[key] = item as string | number;
+    }
+    validated[key] = item;
   }
   return validated as Arguments<Name>;
 }
@@ -314,33 +335,12 @@ function errorMessage(error: unknown): string {
   return "Could not access the workspace path.";
 }
 
-async function hostPathPatterns(root: string): Promise<RegExp[]> {
-  const paths = [root, resolve(tmpdir())];
-  const canonical = await Promise.all(
-    paths.map((path) => realpath(path).catch(() => path)),
-  );
-  const aliases = new Set(
-    [...paths, ...canonical].flatMap((path) => [
-      path.replaceAll("\\", "/"),
-      path.replaceAll("/", "\\"),
-    ]),
-  );
-  return [...aliases]
-    .sort((a, b) => b.length - a.length)
-    .map((path) => {
-      const escaped = path.replace(/[.*+?^$()|[\]{}\\]/g, "\\$&");
-      return new RegExp(
-        String.raw`(?<![\w./\\])${escaped}(?=$|[/\\\s"'<>|,;()[\]{}:])`,
-        "g",
-      );
-    });
-}
-
 export function createToolbox({
   workspaceDir,
   protectedPaths,
   limits,
   runTests,
+  searchSymbols = false,
 }: ToolboxOptions): Toolbox {
   const root = resolve(workspaceDir);
   const maximum = { ...defaults, ...limits };
@@ -358,22 +358,7 @@ export function createToolbox({
   const edited = new Set<string>();
   let testRuns = 0;
 
-  let hostPatterns: Promise<RegExp[]> | undefined;
-
-  async function redactHostPaths(text: string): Promise<string> {
-    const patterns = await (hostPatterns ??= hostPathPatterns(root));
-    return patterns.reduce(
-      (result, pattern) => result.replace(pattern, "[path redacted]"),
-      text,
-    );
-  }
-
-  async function redactDiagnostic(text: string): Promise<string> {
-    return (await redactHostPaths(text)).replace(
-      /(?<![\w./\\])(?:[a-zA-Z]:[\\/]|\\\\|(?<!:)\/\/(?!\/)|\/(?![/*]))[^\s"'<>|,;()[\]{}]+/g,
-      "[path redacted]",
-    );
-  }
+  const { redactHostPaths, redactDiagnostic } = createWorkspaceRedaction(root);
 
   function capOutput(text: string, keepTail = false): string {
     if (text.length <= maximum.maxOutputChars) return text;
@@ -447,6 +432,7 @@ export function createToolbox({
   async function* searchFiles(
     absolute: string,
     root: string,
+    symbolsOnly = false,
   ): AsyncGenerator<{ name: string; text: string }> {
     const info = await lstat(absolute);
     if (info.isDirectory()) {
@@ -455,9 +441,11 @@ export function createToolbox({
       for (const entry of entries.sort((a, b) =>
         compareNames(displayName(a), displayName(b)),
       )) {
-        yield* searchFiles(join(absolute, entry.name), root);
+        if (symbolsOnly && comparisonSegment(entry.name) === "node_modules")
+          continue;
+        yield* searchFiles(join(absolute, entry.name), root, symbolsOnly);
       }
-    } else if (info.isFile()) {
+    } else if (info.isFile() && (!symbolsOnly || symbolLanguage(absolute))) {
       try {
         yield {
           name: localPath(root, absolute),
@@ -486,6 +474,44 @@ export function createToolbox({
     return matches.join("\n");
   }
 
+  async function findSymbols({
+    name,
+    path = ".",
+    prefix = false,
+  }: Arguments<"search_symbols">) {
+    if (name === "") throw new ToolError("name must not be empty.");
+    const located = await locate(path);
+    if (
+      pathParts(located.name).some(
+        (part) => isIgnored(part) || comparisonSegment(part) === "node_modules",
+      )
+    )
+      return "";
+    const matches: string[] = [];
+    for await (const file of searchFiles(
+      located.absolute,
+      located.canonicalRoot,
+      true,
+    )) {
+      const language = symbolLanguage(file.name);
+      if (!language) continue;
+      for (const [index, line] of textLines(file.text).entries()) {
+        const symbol = symbolDefinition(line, language);
+        if (
+          !symbol ||
+          !(prefix ? symbol.name.startsWith(name) : symbol.name === name)
+        )
+          continue;
+        if (matches.length === maximum.maxSearchResults)
+          return [...matches, truncated].join("\n");
+        matches.push(
+          `${file.name}:${index + 1}: ${symbol.kind} ${symbol.name}`,
+        );
+      }
+    }
+    return matches.join("\n");
+  }
+
   async function editFile({
     path,
     old_string,
@@ -508,6 +534,7 @@ export function createToolbox({
     list_files: listFiles,
     read_file: readFileLines,
     search_text: searchText,
+    search_symbols: findSymbols,
     edit_file: editFile,
     submit: ({ summary = "" }: Arguments<"submit">) => ({
       content: "submitted",
@@ -533,7 +560,7 @@ export function createToolbox({
   }
 
   return {
-    definitions: definitions(runTests !== undefined),
+    definitions: definitions(runTests !== undefined, searchSymbols),
     editedFiles: () => [...edited],
     async execute(call) {
       try {
@@ -545,7 +572,8 @@ export function createToolbox({
         }
         if (
           !Object.hasOwn(handlers, call.name) ||
-          (call.name === "run_tests" && !runTests)
+          (call.name === "run_tests" && !runTests) ||
+          (call.name === "search_symbols" && !searchSymbols)
         )
           throw new ToolError("Unknown tool.");
         const result = await invoke(call.name as ToolName, call.arguments);
