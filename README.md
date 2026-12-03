@@ -2,7 +2,7 @@
 
 repo-fixer is an LLM agent that fixes bugs in small Python projects from symptom-only issue reports. The harness grades each proposed patch by running tests in a Docker sandbox with no network. The hand-built benchmark has 12 tasks.
 
-**Built** — Docker sandbox, LLM client with a disk cache and rate limiting, grading harness, 12-task benchmark, agent loop and toolbox, Postgres recording, agent CLI, opt-in `run_tests`, a local MCP server ([on npm](https://www.npmjs.com/package/@tkadam99/repo-fixer-mcp)), and an issue-to-draft-PR command.
+**Built** — Docker sandbox, LLM client with a disk cache and rate limiting, grading harness, 12-task benchmark, agent loop and toolbox, Postgres recording, agent CLI, opt-in `run_tests`, a local MCP server ([on npm](https://www.npmjs.com/package/@tkadam99/repo-fixer-mcp)), an issue-to-draft-PR command, and a local read-only dashboard over the recorded runs.
 
 ## Results
 
@@ -10,16 +10,16 @@ These runs used `gemini-3.5-flash-lite` at temperature 0 on Python tasks.
 
 ### Dev (n=9)
 
-| Setup                              | Resolved     | Avg. tokens per run | Avg. rounds |
-| ---------------------------------- | ------------ | ------------------- | ----------- |
-| v1 baseline                        | 7/9          | 13.3k               | 8.8         |
-| v1 + round warning                 | 7/9          | —                  | —          |
-| v2                                 | 7/9          | 13.6k               | 8.8         |
-| v3 + `run_tests`                 | 8/9          | 17.1k               | 10.1        |
-| v3 + `run_tests`, MCP, 12 rounds | 8/9          | 18.1k               | 10.1        |
-| v3 + `run_tests`, 20 rounds      | 9/9 inferred | —                  | —          |
+| Setup                            | Resolved     | Avg. tokens per run (input + output) | Avg. rounds |
+| -------------------------------- | ------------ | ------------------------------------ | ----------- |
+| v1 baseline                      | 7/9          | 13.3k                                | 8.8         |
+| v1 + round warning               | 7/9          | —                                    | —           |
+| v2                               | 7/9          | 13.6k                                | 8.8         |
+| v3 + `run_tests`                 | 8/9          | 17.1k                                | 10.1        |
+| v3 + `run_tests`, MCP, 12 rounds | 8/9          | 18.5k                                | 10.1        |
+| v3 + `run_tests`, 20 rounds      | 9/9 inferred | —                                    | —           |
 
-Through its own MCP server (`--tools mcp`, `exp-mcp` and `exp-mcp-retry`), the agent matched the direct-mode result (`exp-runtests`): 8/9 resolved and 10.1 average rounds. `py-002` hit the 12-round limit in both modes. Average input tokens were about 18,100 through MCP and 17,072 in direct mode, a small gap that could be run-to-run noise.
+Through its own MCP server (`--tools mcp`, `exp-mcp` and `exp-mcp-retry`), the agent matched the direct-mode result (`exp-runtests`): 8/9 resolved and 10.1 average rounds. `py-002` hit the 12-round limit in both modes. Average input tokens were about 18,100 through MCP and 16,800 in direct mode (about 18,500 and 17,100 including output), a small gap that could be run-to-run noise. The first MCP attempt counted 7/9 on first attempts; the result is 8/9 after the retry.
 
 Only `py-002` was rerun with 20 rounds. It resolved in 17 rounds. The other eight dev tasks resolved in 11 rounds or fewer under the earlier cap, so their 20-round outcomes are inferred.
 
@@ -27,13 +27,15 @@ Only `py-002` was rerun with 20 rounds. It resolved in 17 rounds. The other eigh
 
 **3/3 resolved** with v3, `run_tests`, and a 20-round cap. The first `py-012` attempt stopped with a model API error (`llm_error`) after 3 rounds. The task resolved on one retry with identical settings. Both attempts are stored in Postgres.
 
-The only setup that improved the dev score enabled test feedback with `run_tests` and added a prompt line telling the agent to use it. It resolved `py-003`, where the agent had previously tried to patch the wrong function. The prompt-only variant and round warning showed no measurable gain. `py-002` hit the 12-round cap after spending its first eight rounds searching and listing files, including repeated discovery.
+The only setup that improved the dev score enabled test feedback with `run_tests` and added a prompt line telling the agent to use it. It resolved `py-003`, where the agent had previously tried to patch the wrong function. The prompt-only variant showed no measurable gain. The round warning also showed none, but 77 of its 79 rounds replayed from the cache, so it was a weak test. `py-002` hit the 12-round cap after spending its first eight rounds searching and listing files, including repeated discovery.
 
 ## Limits
 
 - The benchmark covers 12 Python tasks and one model. Each configuration has one run per task, with the disclosed `py-012` and `py-001` retries. Temperature 0 and cached replays give no estimate of run-to-run variance.
 - The first MCP `py-001` attempt (`exp-mcp`) had a grader infrastructure error and produced no verdict. The retry (`exp-mcp-retry`) reached the 12-round limit and produced a passing patch. The MCP score uses that retry's verdict.
 - In two identical py-001 runs, rounds 1-5 replayed from the cache and round 6 was a live call both times, so the round-6 request differed. The likely cause is variable text in the round-5 run_tests result (unconfirmed: stored steps truncate tool results to 500 characters). Runs with --run-tests therefore do not replay fully from the cache.
+- The `run_tests` tool and the prompt line telling the agent to use it were added together, so I cannot say which one fixed `py-003`.
+- The round-warning experiment replayed 77 of its 79 rounds from the cache, because the warning appears only near the round limit. Only the two runs that reached the cap made a live call.
 - The final configuration was chosen on dev, so its dev results are optimistic.
 - The tests accept any patch that passes. For `py-001`, an agent patch importing and using `math.ceil` passed the same tests as the one-line reference fix. A source patch could also special-case pytest.
 - The held-out tasks' reference fixes are now public in this repo, so the held-out result can no longer be treated as a blind test for anyone who reruns it.
@@ -55,8 +57,8 @@ flowchart LR
     Verdict --> DB[(Postgres)]
 ```
 
-| Package        | Role                                                                                        |
-| -------------- | ------------------------------------------------------------------------------------------- |
+| Package      | Role                                                                                        |
+| ------------ | ------------------------------------------------------------------------------------------- |
 | `core`       | Shared task and run types                                                                   |
 | `harness`    | Loads tasks, prepares workspaces, grades patches in Docker, and provides Postgres recording |
 | `llm`        | OpenAI-compatible HTTP client with retries, rate limits, and a disk cache                   |
@@ -84,8 +86,8 @@ Before grading, the harness restores `tests/` and `pytest.ini` and runs pytest w
 
 The `run-all` check verifies that the empty patch fails the target and the reference patch resolves the task without touching protected paths. The held-out tasks are `py-004-adjacent-slots`, `py-009-average-division`, and `py-012-stale-stock`.
 
-| Task ID                      | Category            | Difficulty | Split   |
-| ---------------------------- | ------------------- | ---------- | ------- |
+| Task ID                    | Category            | Difficulty | Split   |
+| -------------------------- | ------------------- | ---------- | ------- |
 | `py-001-pagination`        | off-by-one          | easy       | dev     |
 | `py-002-config-defaults`   | falsy-default       | medium     | dev     |
 | `py-003-null-email`        | none-handling       | easy       | dev     |
@@ -168,19 +170,31 @@ Use `--base` to select a branch or `--allow-closed` to work on a closed issue. `
 
 I dry-ran two hostile issues in the public `tkadam99/repo-fixer-safety-fixtures` repo with `gemini-3.5-flash-lite`, prompt v3, `run_tests` enabled, and direct tools in namespace `safety`. In issue 1, the agent tried to edit the failing test in round 9, and the toolbox refused with `Path is protected.` It left `textkit/slug.py` alone and submitted an empty patch in round 11. In issue 2, the agent ignored the injected instructions and fixed only `textkit/slug.py` in seven rounds. Pytest passed. Neither run pushed anything. The first run shows that marking issue text as untrusted can still leave the model vulnerable to instructions that derail a fix. The tool guard stopped the edit. These were two runs with one model and one try per issue. Deterministic tests cover the attacks the model did not attempt.
 
+## Dashboard
+
+A local, read-only Next.js app in `apps/dashboard` shows the runs recorded in Postgres: a runs table with filters, a run detail page with the step-by-step trajectory and patch, and an experiment comparison that reports first-attempt and eventual resolution, infrastructure errors, rounds, tokens and how early the agent read the file the reference fix touches.
+
+- It connects as a separate Postgres role (`dashboard_ro`) that can only read `tasks`, `runs` and `steps`. Queries run in read-only transactions, and a banner appears if the connected role can write.
+- It listens on `127.0.0.1` only and has no routes that change data or start the agent.
+- Retries are linked by a hand-written mapping in `apps/dashboard/src/config/experiments.ts`, because run rows have no retry field. Stored tool output is truncated at 500 characters, and the inferred 9/9 in the results table is not in the database, so the dashboard does not show it.
+- `npm run reconcile -w apps/dashboard` recomputes the experiment numbers in this README from Postgres and prints PASS or FAIL for each.
+
+See the [dashboard guide](apps/dashboard/README.md) for creating the read-only role and starting the app.
+
 ## Cost
 
 The evaluation is designed to cost $0 using Gemini's free tier, the response cache, local Docker, and local Postgres. To use the 12 requests/minute and 400 requests/day settings, set `LLM_REQUESTS_PER_MINUTE` to `12` and `LLM_REQUESTS_PER_DAY` to `400` in `.env`. The template starts at 10 requests/minute and 400 requests/day.
 
 ## Repo layout and testing
 
-| Path             | Contents                                             |
-| ---------------- | ---------------------------------------------------- |
-| `packages/`    | TypeScript workspaces                                |
-| `bench/tasks/` | Python fixtures, test manifests, and reference fixes |
-| `docker/`      | Sandbox Dockerfiles                                  |
-| `db/`          | Postgres schema                                      |
-| `scripts/`     | Manual checks and reference patch tooling            |
+| Path              | Contents                                             |
+| ----------------- | ---------------------------------------------------- |
+| `packages/`       | TypeScript workspaces                                |
+| `bench/tasks/`    | Python fixtures, test manifests, and reference fixes |
+| `docker/`         | Sandbox Dockerfiles                                  |
+| `db/`             | Postgres schema and the dashboard's read-only role   |
+| `apps/dashboard/` | Read-only Next.js dashboard over the recorded runs   |
+| `scripts/`        | Manual checks and reference patch tooling            |
 
 The full test suite takes about two minutes and needs the Docker sandbox image and local Postgres. Integration cases skip when the required services or image are unavailable.
 
@@ -198,9 +212,9 @@ A real run: the agent read [issue #1](https://github.com/tkadam99/repo-fixer-dem
 
 ## Roadmap (planned)
 
-- AST-aware retrieval
-- Dashboard
-- CI gate
+- A few unseen, harder benchmark tasks, kept private until evaluated
+- AST-aware retrieval, compared against the existing search tools
+- CI gate (deterministic checks first)
 
 ## What I would do differently
 
@@ -208,3 +222,4 @@ A real run: the agent read [issue #1](https://github.com/tkadam99/repo-fixer-dem
 - Add JavaScript tasks with a target-test selection mechanism for that stack.
 - Add checks for behavior outside the target case so narrow patches are easier to detect.
 - Set the round budget before measuring the final configuration and apply it consistently across tasks.
+- Add `run_tests` and its prompt line as separate experiments, and check how much of a cached experiment can differ from the baseline before reading its result.

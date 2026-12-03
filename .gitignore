@@ -1,4 +1,7 @@
 node_modules/
+.next/
+.env.local
+/apps/dashboard/next-env.d.ts
 dist/
 /packages/mcp-server/bundle/
 .env

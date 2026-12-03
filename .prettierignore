@@ -1,4 +1,6 @@
 **/dist/
+**/.next/
+**/.env.local
 **/cache/
 **/coverage/
 package-lock.json

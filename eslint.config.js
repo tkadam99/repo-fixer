@@ -6,6 +6,8 @@ export default defineConfig(
   {
     ignores: [
       "**/dist/",
+      "**/.next/",
+      "**/.env.local",
       "**/cache/",
       "**/coverage/",
       "packages/mcp-server/bundle/",
