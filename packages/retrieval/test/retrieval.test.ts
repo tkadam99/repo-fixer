@@ -265,11 +265,7 @@ it("rejects duplicate line ranges before replacing existing chunks", async () =>
 });
 
 it.each([
-  { args: ["run"], error: "Expected the index command." },
-  {
-    args: ["index", "--bench", "--chunker", "ast", "--corpus", "test"],
-    error: "The ast chunker is not implemented yet.",
-  },
+  { args: ["run"], error: "Expected the index or search command." },
   {
     args: ["index", "--chunker", "naive", "--corpus", "test"],
     error: "Choose exactly one of --root or --bench.",
@@ -323,6 +319,48 @@ it("requires a database URL for live indexing and omits the model and database f
       embed: undefined,
     }),
   );
+});
+
+it("uses the AST chunker for index dry runs and reports per-kind counts", async () => {
+  await write(tmp, "project", "app.py", "def hello():\n    return 1");
+  const stdout = vi.fn();
+  const initAst = vi.fn().mockResolvedValue({
+    name: "ast",
+    chunk: ({ path, repo, text }: ReturnType<typeof file>) => [
+      {
+        path,
+        repo,
+        text,
+        kind: "function",
+        symbol: "hello",
+        startLine: 1,
+        endLine: 2,
+      },
+    ],
+  });
+  const makeDatabase = vi.fn();
+  const embed = vi.fn();
+  expect(
+    await main(
+      [
+        "index",
+        "--root",
+        tmp,
+        "--chunker",
+        "ast",
+        "--corpus",
+        "test",
+        "--dry-run",
+      ],
+      { env: {}, initAst, stdout, makeDatabase, embed },
+    ),
+  ).toBe(0);
+  expect(initAst).toHaveBeenCalledTimes(1);
+  expect(stdout).toHaveBeenCalledWith(
+    "function 1, method 0, class 0, module 0, window 0",
+  );
+  expect(makeDatabase).not.toHaveBeenCalled();
+  expect(embed).not.toHaveBeenCalled();
 });
 
 it.skipIf(process.env.RETRIEVAL_LIVE !== "1")(

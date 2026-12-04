@@ -8,6 +8,7 @@ export type { Chunk, Chunker, SourceFile } from "./types.js";
 export { EMBEDDING_DIMS, EMBEDDING_MODEL, embedTexts } from "./embed.js";
 export { walkSourceFiles } from "./files.js";
 export { naiveChunker } from "./naive.js";
+export { astChunker } from "./ast.js";
 
 export interface IndexClient {
   query(sql: string, values?: unknown[]): Promise<unknown>;
@@ -109,15 +110,33 @@ export async function indexCorpus({
     if (dryRun) {
       let total = 0;
       let max = 0;
+      const kinds = new Map<string, number>();
       for (const chunk of repoChunks) {
         const length = Array.from(chunk.text).length;
         total += length;
         max = Math.max(max, length);
+        if (chunker.name === "ast")
+          kinds.set(chunk.kind, (kinds.get(chunk.kind) ?? 0) + 1);
       }
       const average = repoChunks.length ? total / repoChunks.length : 0;
       stdout(
         `${JSON.stringify(repo)}: ${repoChunks.length} chunks, average ${average.toFixed(1)} chars, max ${max} chars`,
       );
+      if (chunker.name === "ast") {
+        const names = new Set([
+          "function",
+          "method",
+          "class",
+          "module",
+          "window",
+          ...kinds.keys(),
+        ]);
+        stdout(
+          [...names]
+            .map((kind) => `${kind} ${kinds.get(kind) ?? 0}`)
+            .join(", "),
+        );
+      }
     }
   }
 

@@ -2,51 +2,115 @@ import { loadEnvFile } from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import pg from "pg";
+import { AstError, astChunker } from "./ast.js";
 import { EmbeddingError, embedTexts } from "./embed.js";
 import { indexCorpus, IndexError } from "./index.js";
+import type { IndexDatabase } from "./index.js";
 import { naiveChunker } from "./naive.js";
+import { formatSearchHit, searchChunks } from "./search.js";
+import type { SearchDatabase, SearchHit } from "./search.js";
 
 const defaultBench = fileURLToPath(
   new URL("../../../bench/tasks/", import.meta.url),
 );
-const usage =
-  "Usage: retrieval index (--root <dir> | --bench) --chunker naive|ast --corpus <name> [--dry-run]";
+const usage = [
+  "Usage: retrieval index (--root <dir> | --bench) --chunker naive|ast --corpus <name> [--dry-run]",
+  '       retrieval search --corpus <name> --chunker naive|ast --query "<text>" [--k 5] [--repo <id>]',
+].join("\n");
 
 class UsageError extends Error {}
 
 function parseCommand(args: string[]) {
-  if (args[0] !== "index") throw new UsageError("Expected the index command.");
+  const [command, ...flags] = args;
+  if (command !== "index" && command !== "search")
+    throw new UsageError("Expected the index or search command.");
+  const shared = {
+    chunker: { type: "string" },
+    corpus: { type: "string" },
+  } as const;
+  const index = {
+    root: { type: "string" },
+    bench: { type: "boolean" },
+    "dry-run": { type: "boolean" },
+  } as const;
+  const search = {
+    query: { type: "string" },
+    k: { type: "string" },
+    repo: { type: "string" },
+  } as const;
   const { values } = parseArgs({
-    args: args.slice(1),
-    options: {
-      root: { type: "string" },
-      bench: { type: "boolean" },
-      chunker: { type: "string" },
-      corpus: { type: "string" },
-      "dry-run": { type: "boolean" },
-    },
+    args: flags,
+    options: { ...shared, ...index, ...search },
   });
-  if (values.chunker === "ast")
-    throw new UsageError("The ast chunker is not implemented yet.");
-  if (values.chunker !== "naive")
-    throw new UsageError("Choose naive as the chunker.");
+  if (values.chunker !== "naive" && values.chunker !== "ast")
+    throw new UsageError("Choose naive or ast as the chunker.");
+  if (
+    Object.keys(command === "index" ? search : index).some((flag) =>
+      Object.hasOwn(values, flag),
+    )
+  )
+    throw new UsageError("Invalid retrieval options.");
+  if (!values.corpus?.trim())
+    throw new UsageError("Provide a corpus name with --corpus.");
+  const { corpus, chunker } = values;
+  if (command === "search") {
+    const query = values.query?.trim();
+    if (!query || Array.from(values.query ?? "").length > 2000)
+      throw new UsageError("Provide a query of 1 to 2000 characters.");
+    const rawK = values.k ?? "5";
+    const k = Number(rawK);
+    if (!rawK || /[^0-9]/.test(rawK) || k < 1 || k > 20)
+      throw new UsageError("--k must be an integer from 1 to 20.");
+    if (values.repo !== undefined && !values.repo.trim())
+      throw new UsageError("--repo must be a non-empty repository ID.");
+    return {
+      command,
+      corpus,
+      chunker,
+      query,
+      k,
+      repo: values.repo,
+      dryRun: false,
+    } as const;
+  }
   if (
     Boolean(values.bench) === (values.root !== undefined) ||
     (values.root !== undefined && !values.root.trim())
   )
     throw new UsageError("Choose exactly one of --root or --bench.");
-  if (!values.corpus?.trim())
-    throw new UsageError("Provide a corpus name with --corpus.");
   return {
-    ...values,
-    corpus: values.corpus,
+    command,
+    corpus,
+    chunker,
+    root: values.root,
+    bench: values.bench ?? false,
     dryRun: values["dry-run"] ?? false,
+  } as const;
+}
+
+interface CliDatabase extends IndexDatabase, SearchDatabase {
+  close(): Promise<void>;
+}
+
+function createDatabase(connectionString: string): CliDatabase {
+  const pool = new pg.Pool({
+    connectionString,
+    connectionTimeoutMillis: 5_000,
+  });
+  pool.on("error", () => {});
+  return {
+    connect: () => pool.connect(),
+    query: (sql, values) => pool.query<SearchHit>(sql, values),
+    close: () => pool.end(),
   };
 }
 
 interface CliDeps {
   env?: NodeJS.ProcessEnv;
   index?: typeof indexCorpus;
+  initAst?: typeof astChunker;
+  embed?: typeof embedTexts;
+  makeDatabase?: (connectionString: string) => CliDatabase;
   benchRoot?: string;
   stdout?: (line: string) => void;
   stderr?: (line: string) => void;
@@ -77,6 +141,9 @@ export async function main(
   {
     env = process.env,
     index = indexCorpus,
+    initAst = astChunker,
+    embed = embedTexts,
+    makeDatabase = createDatabase,
     benchRoot = defaultBench,
     stdout = (line) => {
       process.stdout.write(line + "\n");
@@ -102,38 +169,50 @@ export async function main(
   const redact = redactor(env);
   const connectionString = env.DATABASE_URL;
   if (!command.dryRun && !connectionString?.trim()) {
-    stderr("Set DATABASE_URL to index chunks in Postgres.");
+    stderr(
+      command.command === "search"
+        ? "Set DATABASE_URL to search chunks in Postgres."
+        : "Set DATABASE_URL to index chunks in Postgres.",
+    );
     return 2;
   }
-  let pool: pg.Pool | undefined;
+  let db: CliDatabase | undefined;
   let code = 0;
   try {
-    pool = command.dryRun
-      ? undefined
-      : new pg.Pool({ connectionString, connectionTimeoutMillis: 5_000 });
-    pool?.on("error", () => {});
-    const result = await index({
-      root: command.bench ? benchRoot : (command.root ?? ""),
-      corpus: command.corpus,
-      chunker: naiveChunker(),
-      benchmark: command.bench ?? false,
-      dryRun: command.dryRun,
-      db: pool,
-      embed: command.dryRun ? undefined : embedTexts,
-      stdout: (line) => stdout(redact(line)),
-    });
-    if (!command.dryRun)
-      stdout(`Indexed ${result.chunks} chunks from ${result.repos} repos.`);
+    if (!command.dryRun && connectionString)
+      db = makeDatabase(connectionString);
+    if (command.command === "search") {
+      if (!db) throw new IndexError("Search requires a database.");
+      const hits = await searchChunks({ ...command, db, embed });
+      hits.forEach((hit, i) => stdout(redact(formatSearchHit(hit, i + 1))));
+    } else {
+      const result = await index({
+        root: command.bench ? benchRoot : (command.root ?? ""),
+        corpus: command.corpus,
+        chunker: command.chunker === "ast" ? await initAst() : naiveChunker(),
+        benchmark: command.bench,
+        dryRun: command.dryRun,
+        db,
+        embed: command.dryRun ? undefined : embed,
+        stdout: (line) => stdout(redact(line)),
+      });
+      if (!command.dryRun)
+        stdout(`Indexed ${result.chunks} chunks from ${result.repos} repos.`);
+    }
   } catch (error) {
     stderr(
-      error instanceof IndexError || error instanceof EmbeddingError
+      error instanceof IndexError ||
+        error instanceof EmbeddingError ||
+        error instanceof AstError
         ? redact(error.message)
-        : "Could not index the corpus. Check the source directory, embedding model, and retrieval schema.",
+        : command.command === "search"
+          ? "Could not search the corpus. Check the embedding model and retrieval schema."
+          : "Could not index the corpus. Check the source directory, embedding model, and retrieval schema.",
     );
     code = 1;
   } finally {
     try {
-      await pool?.end();
+      await db?.close();
     } catch {
       stderr("Could not close the retrieval database connection.");
       code = 1;
