@@ -188,6 +188,8 @@ Only dev tasks are eligible to run through the Postgres queue. The worker runs o
 
 Set `QUEUE_ROLE_PASSWORD` in the shell and run `npm run db:queue` after applying the database schema and creating `dashboard_ro`. Follow the [dashboard guide](apps/dashboard/README.md#run-queue-and-worker) for setup. `WORKER_DAILY_CALL_BUDGET` defaults to 300 recorded non-cached model calls over the preceding 24 hours. The worker adds the requested round cap to that count before deciding whether to start a run.
 
+**Replay caveat.** In three dashboard runs with Run tests enabled, cached responses lasted through the first `run_tests` call, and later rounds made live model calls. Run-specific text in the test result changes the subsequent requests and breaks cache matching. Pytest timing is one example of variable text, and these observations did not isolate timing as the cause.
+
 ## Cost
 
 The evaluation is designed to cost $0 using Gemini's free tier, the response cache, local Docker, and local Postgres. To use the 12 requests/minute and 400 requests/day settings, set `LLM_REQUESTS_PER_MINUTE` to `12` and `LLM_REQUESTS_PER_DAY` to `400` in `.env`. The template starts at 10 requests/minute and 400 requests/day.

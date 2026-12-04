@@ -64,7 +64,8 @@ export function StartForm({ tasks }: { tasks: string[] }) {
       <p>
         Worst case uses up to {worstCase} model calls. The worker must be
         running (<code>npm run worker</code>). Replays from the cache cost
-        nothing.
+        nothing. With Run tests on, rounds after the first test result are
+        usually live calls.
       </p>
       {error && (
         <p className="notice" role="alert">

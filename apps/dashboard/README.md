@@ -63,6 +63,12 @@ dev tasks. The worker checks `WORKER_DAILY_CALL_BUDGET` before each launch.
 Use **Start run** to queue a dev task. The page shows recent requests and links
 to the live run as soon as the worker starts recording.
 
+**Replay caveat.** In three dashboard runs with Run tests enabled, cached
+responses lasted through the first `run_tests` call, and later rounds made
+live model calls. Run-specific text in the test result changes the subsequent
+requests and breaks cache matching. Pytest timing is one example of variable
+text, and these observations did not isolate timing as the cause.
+
 ## Data and access limits
 
 - The role gets `SELECT` on `tasks`, `runs`, and `steps`. Queries
