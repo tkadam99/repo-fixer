@@ -29,6 +29,7 @@ export interface QueueStore {
   taskSplit(id: string): Promise<string | undefined>;
   callsInLastDay(): Promise<number>;
   finish(id: string, result: RequestResult): Promise<void>;
+  markRunInterrupted(runId: string): Promise<void>;
 }
 
 const validTaskId = (id: unknown): id is string =>
@@ -114,6 +115,13 @@ export async function runWorker({
         result = { status: "error", error: "worker could not process request" };
       }
       await store.finish(row.id, result);
+      if (result.status === "error" && result.runId) {
+        try {
+          await store.markRunInterrupted(result.runId);
+        } catch {
+          // Startup recovery can still close a stale running row.
+        }
+      }
     }
     if (!signal.aborted) await wait(signal);
   }

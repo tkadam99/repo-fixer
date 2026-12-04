@@ -1,4 +1,4 @@
-type Group = "experiments" | "smoke_validation" | "issue_runs";
+type Group = "experiments" | "smoke_validation" | "issue_runs" | "dashboard_runs";
 type Experiment = { label: string; group: Group; note?: string; retryOf?: string };
 
 export const experiments: Readonly<Record<string, Experiment>> = Object.freeze({
@@ -25,6 +25,7 @@ export const experiments: Readonly<Record<string, Experiment>> = Object.freeze({
   "smoke-mcp": { label: "MCP smoke", group: "smoke_validation" },
   "fix-issue": { label: "Issue-to-PR demo", group: "issue_runs" },
   safety: { label: "Live adversarial check", group: "issue_runs" },
+  dashboard: { label: "Dashboard runs", group: "dashboard_runs" },
 });
 
 export const comparisonNamespaces = Object.keys(experiments).filter(

@@ -174,8 +174,9 @@ I dry-ran two hostile issues in the public `tkadam99/repo-fixer-safety-fixtures`
 
 A local, read-only Next.js app in `apps/dashboard` shows the runs recorded in Postgres: a runs table with filters, a run detail page with the step-by-step trajectory and patch, and an experiment comparison that reports first-attempt and eventual resolution, infrastructure errors, rounds, tokens and how early the agent read the file the reference fix touches.
 
-- It connects as a separate Postgres role (`dashboard_ro`) that can only read `tasks`, `runs` and `steps`. Queries run in read-only transactions, and a banner appears if the connected role can write.
-- It listens on `127.0.0.1` only and has no routes that change data or start the agent.
+- Run history still uses the `dashboard_ro` role and read-only transactions. A banner appears if that connection can write to `runs`.
+- The dashboard's only write path inserts a validated dev request through the separate `dashboard_queue` role. The Start run page shows recent requests and links to live runs.
+- It binds to `127.0.0.1` and has no login. Anyone who can reach it can queue dev runs, subject to the three-request cap and the worker's daily call budget.
 - Retries are linked by a hand-written mapping in `apps/dashboard/src/config/experiments.ts`, because run rows have no retry field. Stored tool output is truncated at 500 characters, and the inferred 9/9 in the results table is not in the database, so the dashboard does not show it.
 - `npm run reconcile -w apps/dashboard` recomputes the experiment numbers in this README from Postgres and prints PASS or FAIL for each.
 

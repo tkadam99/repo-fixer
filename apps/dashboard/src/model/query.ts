@@ -10,6 +10,7 @@ export const groups = {
   experiments: "Experiments",
   smoke_validation: "Smoke and validation",
   issue_runs: "Issue runs",
+  dashboard_runs: "Dashboard runs",
   all: "All",
 };
 

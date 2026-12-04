@@ -1,8 +1,8 @@
 # Experiment dashboard
 
 Browse recorded repo-fixer runs, compare experiments, and inspect each run's patch,
-grader output, and agent rounds. The dashboard reads Postgres and binds to
-`127.0.0.1`. It has no mutation routes and cannot start an agent run.
+grader output, and agent rounds. Run history still uses a read-only Postgres
+connection. The dashboard binds to `127.0.0.1`.
 
 ## Set up the read-only role
 
@@ -51,20 +51,27 @@ npm run db:queue
 unset QUEUE_ROLE_PASSWORD
 ```
 
-The queue role can insert requests. The dashboard reader can only read them.
+Set `DASHBOARD_QUEUE_DATABASE_URL` in `apps/dashboard/.env.local` using the
+`dashboard_queue` role and its URL-encoded password. This connection has one
+write path in the dashboard: inserting a validated dev request. The history
+and request list continue to use `DASHBOARD_DATABASE_URL` and the read-only role.
+
 The worker uses the harness owner's `DATABASE_URL` from the root `.env`. With
 Docker and Postgres running and the workspaces built, start it from the repo
 root with `npm run worker`. It processes one request at a time and only runs
 dev tasks. The worker checks `WORKER_DAILY_CALL_BUDGET` before each launch.
-The dashboard has no queue submission UI.
+Use **Start run** to queue a dev task. The page shows recent requests and links
+to the live run as soon as the worker starts recording.
 
 ## Data and access limits
 
 - The role gets `SELECT` on `tasks`, `runs`, and `steps`. Queries
   use read-only transactions with a five-second statement timeout. Pages
   display a warning when the connection has write privileges on `runs`.
-- The dashboard has no login screen. Keep the server on localhost. Anyone who
-  can reach it can view the displayed experiment data.
+- The dashboard has no login screen. Anyone who can reach the localhost server
+  can view experiment data and queue dev runs when the queue is configured.
+  The dashboard caps the queue at three active requests, and the worker applies
+  its daily call budget before starting a run.
 - Retry links come from a hand-written namespace map because the schema has no
   retry-link column. Averages and the never-read count use the final attempt per
   task. The infrastructure-error count includes all attempts.

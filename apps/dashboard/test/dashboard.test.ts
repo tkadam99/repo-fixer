@@ -6,6 +6,7 @@ import { displayData, toolCalls } from "../src/model/display-data";
 import { insideDirectory, localize, referencePath, touchedPaths } from "../src/model/localization";
 import { classifyOutcome } from "../src/model/outcomes";
 import type { Outcome } from "../src/model/outcomes";
+import { shouldPoll } from "../src/model/polling";
 import { clampPage, parseComparison, parseRunsQuery, runsPage, validRunId } from "../src/model/query";
 
 const recordedOutcomes: [string | null, string | null, boolean, Outcome][] = [
@@ -21,6 +22,10 @@ const recordedOutcomes: [string | null, string | null, boolean, Outcome][] = [
 ];
 
 describe("outcomes", () => {
+  it.each(["queued", "running"])("treats %s as in progress before terminal outcomes", (status) => {
+    expect(classifyOutcome({ status, resolved: true, stop_reason: "llm_error", failure_category: "patch_failed" }))
+      .toBe("in_progress");
+  });
   it.each(recordedOutcomes)("classifies done/%s/%s/%s as %s", (stop, failure, resolved, expected) => {
     expect(classifyOutcome({ status: "done", stop_reason: stop, failure_category: failure, resolved }))
       .toBe(expected);
@@ -42,6 +47,17 @@ describe("outcomes", () => {
   });
 });
 
+it.each([
+  { status: "queued", active: true },
+  { status: "claimed", active: true },
+  { status: "running", active: true },
+  { status: "done", active: false },
+  { status: "error", active: false },
+  { status: "unknown", active: false },
+])("polls $status only when active", ({ status, active }) => {
+  expect(shouldPoll(status)).toBe(active);
+});
+
 function run(overrides: Partial<RunSummary> = {}): RunSummary {
   return {
     id: "a", task_id: "py-001", namespace: "exp-mcp", namespace_attempt: 1, split: "dev",
@@ -53,6 +69,21 @@ function run(overrides: Partial<RunSummary> = {}): RunSummary {
 }
 
 describe("attempts", () => {
+  it("keeps active attempts and dashboard runs out of experiment totals", () => {
+    const baseline = [run(), run({ id: "retry", namespace: "exp-mcp-retry", task_id: "pending-task" })];
+    const live = [
+      run({ id: "new", namespace_attempt: 2, status: "running", rounds: null, resolved: null }),
+      run({ id: "queued", task_id: "pending-task", namespace_attempt: 1, status: "queued", resolved: null }),
+      run({ id: "dashboard-run", namespace: "dashboard", status: "running", rounds: null, tokens_in: null, tokens_out: null, resolved: null }),
+    ];
+    const attempts = annotateAttempts([...baseline, ...live]);
+    expect(summarizeExperiments(attempts, new Map())).toEqual(
+      summarizeExperiments(annotateAttempts(baseline), new Map()),
+    );
+    expect(runsPage(attempts, parseRunsQuery({})).rows.map(({ id }) => id)).not.toContain("dashboard-run");
+    expect(runsPage(attempts, parseRunsQuery({ group: "dashboard_runs", outcome: "in_progress" })).rows)
+      .toMatchObject([{ id: "dashboard-run", outcome: "in_progress" }]);
+  });
   it("keeps the infrastructure failure visible and counts the later MCP retry", () => {
     const first = run({ resolved: false, failure_category: "error", rounds: 3 });
     const others = Array.from({ length: 8 }, (_, i) => run({

@@ -53,5 +53,12 @@ export function createQueueStore(client: Pick<Client, "query">): QueueStore {
       if (rowCount !== 1)
         throw new Error("Expected a claimed request to update.");
     },
+    async markRunInterrupted(runId) {
+      await client.query(
+        `UPDATE runs SET status = 'error', failure_category = 'interrupted', finished_at = now()
+         WHERE id = $1 AND status = 'running'`,
+        [runId],
+      );
+    },
   };
 }

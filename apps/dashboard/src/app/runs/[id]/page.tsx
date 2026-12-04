@@ -2,7 +2,9 @@ import { notFound } from "next/navigation";
 import { experiment } from "../../../config/experiments";
 import { runDetail } from "../../../data/runs";
 import { classifyOutcome, outcomeExplanations } from "../../../model/outcomes";
+import { shouldPoll } from "../../../model/polling";
 import { validRunId } from "../../../model/query";
+import { AutoRefresh } from "../../auto-refresh";
 import { DatabaseUnavailable, OutcomeBadge, Table, TextPreview, valueText, WritePrivilegeNotice } from "../../components";
 
 export const dynamic = "force-dynamic";
@@ -15,12 +17,16 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
   if (!response.data) notFound();
   const { run, siblings, steps, localization } = response.data;
   const outcome = classifyOutcome(run);
+  const active = shouldPoll(run.status);
+  const started = run.started_at === null ? NaN : Date.parse(run.started_at);
+  const elapsed = Number.isFinite(started) ? Math.max(0, Math.floor((Date.now() - started) / 1000)) : null;
   const attempt = siblings.find((sibling) => sibling.id === run.id);
   const related = siblings
     .filter((sibling) => sibling.id !== run.id && sibling.effectiveNamespace === attempt?.effectiveNamespace)
     .sort((a, b) => a.attempt - b.attempt);
 
   return <>
+    <AutoRefresh active={active} key={run.id} />
     <WritePrivilegeNotice canWrite={response.canWrite} />
     <div className="page-heading">
       <a className="back" href="/">All runs</a>
@@ -28,6 +34,10 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
       <p>{experiment(run.namespace).label} · Attempt {valueText(attempt?.attempt)}</p>
       <OutcomeBadge outcome={outcome} />
       <p>{outcomeExplanations[outcome]}</p>
+      {run.status === "running" && <>
+        <p role="status">Running: round {steps.length} of {valueText(run.config?.maxRounds)}</p>
+        {elapsed !== null && <p>Elapsed time: {Math.floor(elapsed / 60)}m {elapsed % 60}s</p>}
+      </>}
     </div>
 
     <section className="panel">
@@ -80,7 +90,7 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
             <td>{valueText(step.tokens_in)} / {valueText(step.tokens_out)}</td>
           </tr>
         ))}</tbody>
-      </Table> : <p className="muted">No trajectory steps were recorded.</p>}
+      </Table> : <p className="muted">{active ? "Waiting for the first recorded round." : "No trajectory steps were recorded."}</p>}
     </section>
   </>;
 }

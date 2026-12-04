@@ -149,6 +149,7 @@ test("recovers before claiming requests and records their outcomes serially", as
       transitions.push("finish");
       finished.push([id, outcome]);
     },
+    markRunInterrupted: vi.fn(),
   };
   const run = vi
     .fn()
@@ -181,6 +182,72 @@ test("recovers before claiming requests and records their outcomes serially", as
     ["req-3", { status: "error", error: "daily budget reached" }],
     ["req-4", { status: "error", error: "worker could not process request" }],
   ]);
+});
+
+test("marks only reported error runs interrupted after finishing the request", async () => {
+  const controller = new AbortController();
+  const pending = ["failed-linked", "done-linked", "failed-unlinked"].map(
+    (id) => ({ ...row, id }),
+  );
+  const finish = vi.fn<QueueStore["finish"]>().mockResolvedValue(undefined);
+  const markRunInterrupted = vi
+    .fn<QueueStore["markRunInterrupted"]>()
+    .mockRejectedValueOnce(new Error("private driver error"));
+  const store: QueueStore = {
+    recover: vi.fn().mockResolvedValue(undefined),
+    claim: async () => pending.shift(),
+    taskSplit: vi.fn().mockResolvedValue("dev"),
+    callsInLastDay: vi.fn().mockResolvedValue(0),
+    finish,
+    markRunInterrupted,
+  };
+  const failed: RequestResult = {
+    status: "error",
+    error: "agent timed out",
+    runId,
+  };
+  const done: RequestResult = { status: "done", runId };
+  const unlinked: RequestResult = {
+    status: "error",
+    error: "could not run agent",
+  };
+  const run = vi
+    .fn()
+    .mockResolvedValueOnce(failed)
+    .mockResolvedValueOnce(done)
+    .mockResolvedValueOnce(unlinked);
+  await runWorker({
+    store,
+    run,
+    budget: 300,
+    signal: controller.signal,
+    async wait() {
+      if (!pending.length) controller.abort();
+    },
+  });
+  expect(finish.mock.calls).toEqual([
+    ["failed-linked", failed],
+    ["done-linked", done],
+    ["failed-unlinked", unlinked],
+  ]);
+  expect(markRunInterrupted).toHaveBeenCalledExactlyOnceWith(runId);
+  expect(finish.mock.invocationCallOrder[0]).toBeLessThan(
+    markRunInterrupted.mock.invocationCallOrder[0],
+  );
+  expect(markRunInterrupted.mock.invocationCallOrder[0]).toBeLessThan(
+    finish.mock.invocationCallOrder[1],
+  );
+});
+
+test("only updates running rows when interrupting a reported run", async () => {
+  const query = vi.fn().mockResolvedValue({});
+  await createQueueStore({ query }).markRunInterrupted(runId);
+  expect(query).toHaveBeenCalledExactlyOnceWith(
+    expect.stringMatching(
+      /SET status = 'error', failure_category = 'interrupted', finished_at = now\(\)\s+WHERE id = \$1 AND status = 'running'/,
+    ),
+    [runId],
+  );
 });
 
 test("recovers stuck rows in one transaction and claims a queued row atomically", async () => {

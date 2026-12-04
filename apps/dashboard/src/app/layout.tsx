@@ -4,7 +4,7 @@ import "./style.css";
 
 export const metadata: Metadata = {
   title: "repo-fixer experiments",
-  description: "Read-only results and trajectories for repo-fixer runs.",
+  description: "Recorded results, live trajectories, and the dev run queue.",
 };
 
 export default function Layout({ children }: { children: ReactNode }) {
@@ -17,6 +17,7 @@ export default function Layout({ children }: { children: ReactNode }) {
             <nav aria-label="Dashboard">
               <a href="/">Runs</a>
               <a href="/experiments">Experiments</a>
+              <a href="/start">Start run</a>
             </nav>
           </div>
         </header>

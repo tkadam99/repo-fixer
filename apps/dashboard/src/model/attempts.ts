@@ -32,7 +32,10 @@ export function timestamp(value: string | null): number {
 }
 
 export function annotateAttempts(runs: RunSummary[]): Attempt[] {
-  const failed = new Set(runs.filter((run) => classifyOutcome(run) !== "resolved")
+  const failed = new Set(runs.filter((run) => {
+    const outcome = classifyOutcome(run);
+    return outcome !== "resolved" && outcome !== "in_progress";
+  })
     .map((run) => groupKey(run.namespace, run.task_id)));
   const groups = new Map<string, Attempt[]>();
 
@@ -65,12 +68,13 @@ function average(values: (number | null)[]) {
 }
 
 export function summarizeExperiments(attempts: Attempt[], localization: ReadonlyMap<string, Localization>) {
-  const effectiveNamespaces = new Set(attempts.map((run) => run.effectiveNamespace));
+  const completed = attempts.filter((run) => run.outcome !== "in_progress");
+  const effectiveNamespaces = new Set(completed.map((run) => run.effectiveNamespace));
   const namespaces = Object.keys(experiments).filter((namespace) =>
     comparisonNamespaces.includes(namespace) ||
     (experiments[namespace].retryOf && effectiveNamespaces.has(namespace)));
   return namespaces.map((namespace) => {
-    const runs = attempts.filter((run) => run.effectiveNamespace === namespace);
+    const runs = completed.filter((run) => run.effectiveNamespace === namespace);
     const tasks = new Map<string, Attempt[]>();
     for (const run of runs) {
       const group = tasks.get(run.task_id) ?? [];

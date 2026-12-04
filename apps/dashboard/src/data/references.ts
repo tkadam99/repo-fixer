@@ -3,7 +3,7 @@ import { readFile, realpath, stat } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
 import { insideDirectory, referencePath, touchedPaths } from "../model/localization";
 
-function benchDirectory() {
+export function benchDirectory() {
   const cwd = process.cwd();
   const root = basename(cwd) === "dashboard" && basename(dirname(cwd)) === "apps"
     ? resolve(cwd, "../..") : cwd;

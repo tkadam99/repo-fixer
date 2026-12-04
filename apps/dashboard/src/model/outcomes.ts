@@ -1,4 +1,4 @@
-export type Outcome = "resolved" | "infrastructure_error" | "patch_rejected" | "round_limit" | "failed";
+export type Outcome = "in_progress" | "resolved" | "infrastructure_error" | "patch_rejected" | "round_limit" | "failed";
 
 export interface OutcomeFields {
   resolved: boolean | null;
@@ -8,6 +8,7 @@ export interface OutcomeFields {
 }
 
 export const outcomeLabels: Record<Outcome, string> = {
+  in_progress: "In progress",
   resolved: "Resolved",
   infrastructure_error: "Infrastructure error",
   patch_rejected: "Patch rejected",
@@ -16,6 +17,7 @@ export const outcomeLabels: Record<Outcome, string> = {
 };
 
 export const outcomeExplanations: Record<Outcome, string> = {
+  in_progress: "This run is waiting to start or still recording its result.",
   resolved: "The recorded grading verdict resolved the task.",
   infrastructure_error: "The model, grader, or runner reported an infrastructure error.",
   patch_rejected: "The candidate patch failed the patch checks or did not apply.",
@@ -24,6 +26,7 @@ export const outcomeExplanations: Record<Outcome, string> = {
 };
 
 export function classifyOutcome(run: OutcomeFields): Outcome {
+  if (run.status === "queued" || run.status === "running") return "in_progress";
   if (run.resolved === true) return "resolved";
   if (run.stop_reason === "llm_error" || run.failure_category === "error" || run.status === "error")
     return "infrastructure_error";

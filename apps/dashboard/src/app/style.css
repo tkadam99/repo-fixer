@@ -47,6 +47,10 @@ main.container { padding: 1.7rem 0 3rem; }
   color: var(--ink);
 }
 .filters select { max-width: min(21rem, 90vw); }
+.queue-form input[type="number"] { font: inherit; min-height: 2.35rem; width: 5rem; padding: .34rem .5rem; }
+.queue-form .queue-toggle { display: flex; align-items: center; min-height: 2.35rem; }
+.queue-form button:disabled { opacity: .65; cursor: wait; }
+.selected-request { background: #edf6ff; }
 button { background: #174f78; color: white; border-color: #174f78; cursor: pointer; font-weight: 600; font-size: .85rem; padding-inline: .85rem; }
 button:hover { background: #123e5e; }
 
@@ -61,6 +65,7 @@ tbody th { font-weight: 600; }
 
 .badge { display: inline-block; border-radius: .25rem; padding: .15rem .4rem; background: #ebeff4; color: #313e4d; font-size: .78rem; font-weight: 650; white-space: nowrap; }
 .badge.resolved { background: #dbefe6; color: #18533b; }
+.badge.in_progress { background: #dceeff; color: #124278; }
 .badge.infrastructure_error { background: #fff0cd; color: #593700; }
 .badge.patch_rejected { background: #f9e4dd; color: #742a14; }
 .badge.round_limit { background: #eee4fc; color: #4c276f; }
