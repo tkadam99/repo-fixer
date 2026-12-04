@@ -190,6 +190,12 @@ Set `QUEUE_ROLE_PASSWORD` in the shell and run `npm run db:queue` after applying
 
 **Replay caveat.** In three dashboard runs with Run tests enabled, cached responses lasted through the first `run_tests` call, and later rounds made live model calls. Run-specific text in the test result changes the subsequent requests and breaks cache matching. Pytest timing is one example of variable text, and these observations did not isolate timing as the cause.
 
+### Demo: start a run from the dashboard
+
+[Watch the demo on YouTube](https://youtu.be/4i16wnxls2I)
+
+The clip queues `py-008-discount-mutation` from the Start run page with prompt v3, Run tests enabled, and a 12-round limit. The worker picks up the request, and the run page shows each round as it is recorded. The task resolved in 10 rounds. Rounds 1–6 replayed from the response cache, and rounds 7–10 made live calls to `gemini-3.5-flash-lite` on the free tier. The evaluation results exclude this single demo run.
+
 ## Cost
 
 The evaluation is designed to cost $0 using Gemini's free tier, the response cache, local Docker, and local Postgres. To use the 12 requests/minute and 400 requests/day settings, set `LLM_REQUESTS_PER_MINUTE` to `12` and `LLM_REQUESTS_PER_DAY` to `400` in `.env`. The template starts at 10 requests/minute and 400 requests/day.
