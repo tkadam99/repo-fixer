@@ -10,6 +10,7 @@
     "packages/harness",
     "packages/agent",
     "packages/mcp-server",
+    "packages/retrieval",
     "packages/*",
     "apps/*"
   ],
@@ -19,7 +20,7 @@
   "scripts": {
     "build": "npm run build --workspaces --if-present",
     "test": "vitest run",
-    "typecheck": "tsc -p packages/core/test/tsconfig.json && tsc -p packages/harness/test/tsconfig.json && tsc -p packages/llm/test/tsconfig.json && tsc -p packages/tools/test/tsconfig.json && tsc -p packages/agent/test/tsconfig.json && tsc -p packages/mcp-server/test/tsconfig.json && tsc -p scripts/tsconfig.json --noEmit && npm run typecheck --workspace apps/dashboard && tsc -p apps/worker/test/tsconfig.json",
+    "typecheck": "tsc -p packages/core/test/tsconfig.json && tsc -p packages/harness/test/tsconfig.json && tsc -p packages/llm/test/tsconfig.json && tsc -p packages/tools/test/tsconfig.json && tsc -p packages/agent/test/tsconfig.json && tsc -p packages/mcp-server/test/tsconfig.json && tsc -p packages/retrieval/test/tsconfig.json && tsc -p scripts/tsconfig.json --noEmit && npm run typecheck --workspace apps/dashboard && tsc -p apps/worker/test/tsconfig.json",
     "lint": "eslint .",
     "format": "prettier --write .",
     "sandbox:build": "docker build -t repo-fixer-python -f docker/sandbox-python.Dockerfile docker && docker build -t repo-fixer-node -f docker/sandbox-node.Dockerfile docker",
@@ -29,10 +30,12 @@
     "harness": "npm run build --workspace @repo-fixer/harness && node --env-file=.env packages/harness/dist/bin.js",
     "agent": "node packages/agent/dist/bin.js",
     "worker": "node --env-file=.env apps/worker/dist/bin.js",
+    "retrieval": "node packages/retrieval/dist/bin.js",
     "task:patch": "npm run build && tsc -p scripts/tsconfig.json && node scripts/dist/make-reference-patch.js",
     "db:down": "docker compose down",
     "db:reset": "docker compose down -v && npm run db:up && npm run db:schema",
     "db:schema": "docker exec -i repo-fixer-db psql -v ON_ERROR_STOP=1 -U repo_fixer -d repo_fixer < db/schema.sql",
+    "db:retrieval": "docker exec -i repo-fixer-db psql -v ON_ERROR_STOP=1 -U repo_fixer -d repo_fixer < db/retrieval.sql",
     "db:queue": "node scripts/apply-queue-schema.mjs",
     "db:psql": "docker exec -it repo-fixer-db psql -U repo_fixer -d repo_fixer"
   },
