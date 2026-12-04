@@ -8,10 +8,15 @@ import type { Database, LoadedTask } from "@repo-fixer/harness";
 import { createClient } from "@repo-fixer/llm";
 import type { LlmClient } from "@repo-fixer/llm";
 import { runAgent } from "./agent.js";
-import type { AgentResult } from "./agent.js";
+import type { AgentResult, AgentStep } from "./agent.js";
 import { fixIssueUsage, runFixIssue } from "./fix-issue.js";
 import { getPrompt } from "./prompts.js";
-import { recordAgentRun } from "./record.js";
+import {
+  agentRunMeta,
+  agentStepRecord,
+  recordAgentRun,
+  redactVerdict,
+} from "./record.js";
 import { createRedactor, redactTask, safeReason } from "./redact.js";
 
 export interface CliDeps {
@@ -30,7 +35,7 @@ export interface CliDeps {
 
 const bench = fileURLToPath(new URL("../../../bench/tasks/", import.meta.url));
 const usage = [
-  "Usage: agent run --task <id> [--prompt v1|v2|v3] [--round-warning] [--run-tests] [--tools direct|mcp] [--max-rounds N] [--namespace X] [--no-db] [--allow-held-out] [--json]",
+  "Usage: agent run --task <id> [--prompt v1|v2|v3] [--round-warning] [--run-tests] [--tools direct|mcp] [--max-rounds N] [--namespace X] [--no-db] [--live] [--allow-held-out] [--json]",
   "       agent run-dev [--prompt v1|v2|v3] [--round-warning] [--run-tests] [--tools direct|mcp] [--namespace X] [--no-db] [--json]",
   fixIssueUsage,
 ].join("\n");
@@ -52,6 +57,7 @@ function parseCommand(args: string[]) {
     task: { type: "string" },
     "max-rounds": { type: "string" },
     "allow-held-out": { type: "boolean" },
+    live: { type: "boolean" },
   } as const;
   const { values } = parseArgs({
     args: flags,
@@ -62,10 +68,15 @@ function parseCommand(args: string[]) {
     command === "run-dev" &&
     (taskId !== undefined ||
       values["max-rounds"] !== undefined ||
-      values["allow-held-out"] !== undefined)
+      values["allow-held-out"] !== undefined ||
+      values.live !== undefined)
   ) {
     throw new Error("Single-task flags are only available with run.");
   }
+  if (values.live && values["no-db"])
+    throw new Error(
+      "--live requires database recording and cannot be used with --no-db.",
+    );
   if (
     command === "run" &&
     (!taskId ||
@@ -97,6 +108,7 @@ function parseCommand(args: string[]) {
     toolMode,
     namespace: values.namespace ?? "agent",
     noDb: values["no-db"] ?? false,
+    live: values.live ?? false,
     allowHeldOut: values["allow-held-out"] ?? false,
     json: values.json ?? false,
   };
@@ -160,7 +172,17 @@ export async function main(
     let verdict: RunResult | undefined;
     let runId: string | undefined;
     let failed = false;
+    const liveDb = options.live ? db : undefined;
+    const initialMeta = {
+      namespace: redact(namespace),
+      model: redact(model),
+      promptVersion: redact(prompt.version),
+      config: { maxRounds, roundWarning, runTests, toolMode },
+    };
     try {
+      if (liveDb)
+        runId = await liveDb.startRun(redactTask(task, redact), initialMeta);
+      const liveRunId = runId;
       result = await run({
         task,
         llm,
@@ -169,7 +191,14 @@ export async function main(
         runTests,
         toolMode,
         maxRounds,
+        ...(liveDb &&
+          liveRunId && {
+            onStep: (step: AgentStep) =>
+              liveDb.recordStep(liveRunId, agentStepRecord(step, redact)),
+          }),
       });
+      if (options.live && result.stepWarning)
+        stderr(safeLine(result.stepWarning));
       if (result.stopReason === "llm_error") {
         stderr(`Model request failed for ${safeLine(task.id)}.`);
       }
@@ -177,7 +206,22 @@ export async function main(
       if (verdict.failure === "error") {
         stderr(`Grader failed for ${safeLine(task.id)}.`);
       }
-      if (db) {
+      if (liveDb && liveRunId) {
+        const meta = agentRunMeta(result, { namespace, model }, redact);
+        if (result.stopReason === "llm_error" || verdict.failure === "error") {
+          const reason =
+            result.stopReason === "llm_error"
+              ? "Model request failed."
+              : "Grader failed.";
+          await liveDb.failRun(liveRunId, new Error(reason), meta);
+        } else {
+          await liveDb.finishRun(
+            liveRunId,
+            redactVerdict(verdict, redact),
+            meta,
+          );
+        }
+      } else if (db) {
         runId = await recordAgentRun(
           {
             db,
@@ -196,7 +240,23 @@ export async function main(
       failed = true;
       const reason = safeReason(error, redact);
       stderr(`${safeLine(task.id)} failed: ${reason}`);
-      if (db) {
+      if (liveDb) {
+        if (runId) {
+          try {
+            await liveDb.failRun(
+              runId,
+              new Error(reason),
+              result
+                ? agentRunMeta(result, { namespace, model }, redact)
+                : initialMeta,
+            );
+          } catch (recordError) {
+            stderr(
+              `Could not record the error: ${safeReason(recordError, redact)}`,
+            );
+          }
+        }
+      } else if (db) {
         try {
           runId = await db.recordError(
             redactTask(task, redact),

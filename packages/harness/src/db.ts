@@ -69,6 +69,10 @@ export interface Database {
     meta?: RunMeta,
   ): Promise<string>;
   recordSteps(runId: string, steps: StepRecord[]): Promise<void>;
+  startRun(task: LoadedTask, meta?: RunMeta): Promise<string>;
+  recordStep(runId: string, step: StepRecord): Promise<void>;
+  finishRun(runId: string, verdict: RunResult, meta?: RunMeta): Promise<void>;
+  failRun(runId: string, error: unknown, meta?: RunMeta): Promise<void>;
   getRun(id: string): Promise<StoredRun | undefined>;
   close(): Promise<void>;
 }
@@ -244,8 +248,123 @@ export function createDatabase(
     }, true);
   }
 
+  async function updateRun(
+    runId: string,
+    outcome: Outcome,
+    meta: RunMeta,
+  ): Promise<void> {
+    const { costUsd = 0 } = meta;
+    await withClient(async (client) => {
+      const { rowCount } = await client.query(
+        `UPDATE runs SET status = $2, resolved = $3, target_passed = $4,
+           suite_passed = $5, failure_category = $6, patch = $7, output = $8,
+           patch_touched_tests = $9, tokens_in = $10, tokens_out = $11,
+           cost_usd = $12, latency_ms = $13, total_ms = $14, stop_reason = $15,
+           rounds = $16, model_calls = $17, cached_calls = $18,
+           config = COALESCE($19, config), model = COALESCE($20, model),
+           prompt_version = COALESCE($21, prompt_version),
+           namespace = COALESCE($22, namespace), finished_at = now()
+         WHERE id = $1 AND status = 'running'`,
+        [
+          runId,
+          outcome.status,
+          outcome.resolved,
+          outcome.targetPassed,
+          outcome.suitePassed,
+          outcome.failureCategory,
+          meta.patch === undefined
+            ? null
+            : withoutNuls(meta.patch).slice(0, 1_048_576),
+          withoutNuls(outcome.output).slice(-20_000),
+          outcome.patchTouchedTests,
+          int4(meta.tokensIn) ?? 0,
+          int4(meta.tokensOut) ?? 0,
+          Number.isFinite(costUsd) && costUsd >= 0 ? costUsd : 0,
+          int4(meta.latencyMs),
+          int4(meta.totalMs),
+          meta.stopReason ?? null,
+          int4(meta.rounds),
+          int4(meta.modelCalls),
+          int4(meta.cachedCalls),
+          meta.config ?? null,
+          meta.model ?? null,
+          meta.promptVersion ?? null,
+          meta.namespace ?? null,
+        ],
+      );
+      if (rowCount !== 1) throw new Error("Expected a running run to update.");
+    });
+  }
+
   return {
     upsertTask: (task) => withClient((client) => upsertTask(client, task)),
+    startRun(task, meta = {}) {
+      return withClient(async (client) => {
+        await upsertTask(client, task);
+        const { rows } = await client.query<{ id: string }>(
+          `INSERT INTO runs (task_id, model, prompt_version, namespace, status, config)
+           VALUES ($1, $2, $3, $4, 'running', $5) RETURNING id`,
+          [
+            task.id,
+            meta.model ?? null,
+            meta.promptVersion ?? null,
+            meta.namespace ?? null,
+            meta.config ?? null,
+          ],
+        );
+        return rows[0].id;
+      }, true);
+    },
+    async recordStep(runId, step) {
+      await withClient(async (client) => {
+        await client.query(
+          `INSERT INTO steps (run_id, idx, type, content, text, tool_calls, tool_results, tokens_in, tokens_out)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+           ON CONFLICT (run_id, idx) DO NOTHING`,
+          [
+            runId,
+            step.idx,
+            step.type,
+            step.content,
+            step.text,
+            JSON.stringify(step.toolCalls),
+            JSON.stringify(step.toolResults),
+            int4(step.tokensIn),
+            int4(step.tokensOut),
+          ],
+        );
+      });
+    },
+    finishRun(runId, result, meta = {}) {
+      return updateRun(
+        runId,
+        {
+          status: "done",
+          resolved: result.resolved,
+          targetPassed: result.targetPassed,
+          suitePassed: result.suitePassed,
+          failureCategory: result.failure ?? null,
+          patchTouchedTests: result.patchTouchedTests ?? false,
+          output: result.output,
+        },
+        { ...meta, totalMs: meta.totalMs ?? result.durationMs },
+      );
+    },
+    failRun(runId, error, meta = {}) {
+      return updateRun(
+        runId,
+        {
+          status: "error",
+          resolved: null,
+          targetPassed: null,
+          suitePassed: null,
+          failureCategory: "error",
+          patchTouchedTests: false,
+          output: safeError(error),
+        },
+        meta,
+      );
+    },
     recordRun(task, result, meta = {}) {
       return insertRun(
         task,

@@ -43,6 +43,7 @@ export interface AgentOptions {
   toolMode?: "direct" | "mcp";
   protectedPaths?: readonly string[];
   tmpRoot?: string;
+  onStep?: (step: AgentStep) => void | Promise<void>;
 }
 
 export interface AgentResult {
@@ -63,6 +64,7 @@ export interface AgentResult {
     toolMode: "direct" | "mcp";
   };
   errorMessage?: string;
+  stepWarning?: string;
 }
 
 const DEFAULT_MAX_ROUNDS = 12;
@@ -125,6 +127,7 @@ export async function runAgent(options: AgentOptions): Promise<AgentResult> {
     runTests = false,
     toolMode = "direct",
     tmpRoot,
+    onStep,
   } = options;
 
   let session: Session | undefined;
@@ -169,6 +172,15 @@ export async function runAgent(options: AgentOptions): Promise<AgentResult> {
     let tokensIn = 0;
     let tokensOut = 0;
     let consecutiveToolErrors = 0;
+    let stepRecordingFailed = false as boolean;
+
+    async function notifyStep(step: AgentStep) {
+      try {
+        await onStep?.(step);
+      } catch {
+        stepRecordingFailed = true;
+      }
+    }
 
     for (let round = 1; round <= maxRounds; round++) {
       let response: Awaited<ReturnType<LlmClient["complete"]>>;
@@ -214,6 +226,7 @@ export async function runAgent(options: AgentOptions): Promise<AgentResult> {
             cumulativeOutput: tokensOut,
           },
         });
+        if (onStep) await notifyStep(steps[steps.length - 1]);
         stopReason = "no_tool_calls";
         break;
       }
@@ -270,6 +283,7 @@ export async function runAgent(options: AgentOptions): Promise<AgentResult> {
           cumulativeOutput: tokensOut,
         },
       });
+      if (onStep) await notifyStep(steps[steps.length - 1]);
 
       if (submitted) {
         stopReason = "submitted";
@@ -308,6 +322,9 @@ export async function runAgent(options: AgentOptions): Promise<AgentResult> {
         toolMode,
       },
       ...(errorMessage ? { errorMessage } : {}),
+      ...(stepRecordingFailed
+        ? { stepWarning: "One or more live steps could not be recorded." }
+        : {}),
     };
   } finally {
     try {

@@ -38,6 +38,26 @@ check, including input-only and combined token averages, and exits nonzero on
 any mismatch. For a production-mode local server, run
 `npm run build -w apps/dashboard` and `npm run start -w apps/dashboard`.
 
+## Run queue and worker
+
+After applying the database schema and creating `dashboard_ro`, set
+`QUEUE_ROLE_PASSWORD` in the shell and run `npm run db:queue`. For example, from
+Git Bash at the repo root:
+
+```sh
+read -rsp 'Queue role password: ' QUEUE_ROLE_PASSWORD; printf '\n'
+export QUEUE_ROLE_PASSWORD
+npm run db:queue
+unset QUEUE_ROLE_PASSWORD
+```
+
+The queue role can insert requests. The dashboard reader can only read them.
+The worker uses the harness owner's `DATABASE_URL` from the root `.env`. With
+Docker and Postgres running and the workspaces built, start it from the repo
+root with `npm run worker`. It processes one request at a time and only runs
+dev tasks. The worker checks `WORKER_DAILY_CALL_BUDGET` before each launch.
+The dashboard has no queue submission UI.
+
 ## Data and access limits
 
 - The role gets `SELECT` on `tasks`, `runs`, and `steps`. Queries

@@ -127,6 +127,29 @@ test("stops with an empty patch when the model returns no tool calls", async () 
   });
 });
 
+test("isolates throwing and rejecting step callbacks and reports one fixed warning", async () => {
+  const llm = scriptedClient(completion([edit]), completion([]));
+  const onStep = vi
+    .fn<NonNullable<Parameters<typeof runAgent>[0]["onStep"]>>()
+    .mockImplementationOnce(() => {
+      throw new Error("private callback detail");
+    })
+    .mockRejectedValueOnce(new Error("private callback detail"));
+  const result = await runAgent({
+    task: await fixture(),
+    llm,
+    tmpRoot,
+    onStep,
+  });
+  expect(onStep.mock.calls.map(([step]) => step)).toEqual(result.steps);
+  expect(result.stopReason).toBe("no_tool_calls");
+  expect(result.patch).toContain("+value = 2");
+  expect(result.stepWarning).toBe(
+    "One or more live steps could not be recorded.",
+  );
+  expect(JSON.stringify(result)).not.toContain("private callback detail");
+});
+
 test("returns a submitted edit and preserves the full assistant tool call", async () => {
   const editWithMetadata = {
     ...edit,

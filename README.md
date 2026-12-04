@@ -181,6 +181,12 @@ A local, read-only Next.js app in `apps/dashboard` shows the runs recorded in Po
 
 See the [dashboard guide](apps/dashboard/README.md) for creating the read-only role and starting the app.
 
+## Run queue and worker
+
+Only dev tasks are eligible to run through the Postgres queue. The worker runs one request at a time and records each completed agent round as it happens. Start it with `npm run worker` after building the workspaces and starting Docker and Postgres. It uses the same local `DATABASE_URL` as the harness.
+
+Set `QUEUE_ROLE_PASSWORD` in the shell and run `npm run db:queue` after applying the database schema and creating `dashboard_ro`. Follow the [dashboard guide](apps/dashboard/README.md#run-queue-and-worker) for setup. `WORKER_DAILY_CALL_BUDGET` defaults to 300 recorded non-cached model calls over the preceding 24 hours. The worker adds the requested round cap to that count before deciding whether to start a run.
+
 ## Cost
 
 The evaluation is designed to cost $0 using Gemini's free tier, the response cache, local Docker, and local Postgres. To use the 12 requests/minute and 400 requests/day settings, set `LLM_REQUESTS_PER_MINUTE` to `12` and `LLM_REQUESTS_PER_DAY` to `400` in `.env`. The template starts at 10 requests/minute and 400 requests/day.

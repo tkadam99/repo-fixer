@@ -101,6 +101,19 @@ function fixture() {
         order.push("recordSteps");
       }),
     recordError: vi.fn<Database["recordError"]>().mockResolvedValue("error-id"),
+    startRun: vi.fn<Database["startRun"]>(async () => {
+      order.push("startRun");
+      return "live-id";
+    }),
+    recordStep: vi.fn<Database["recordStep"]>(async () => {
+      order.push("recordStep");
+    }),
+    finishRun: vi.fn<Database["finishRun"]>(async () => {
+      order.push("finishRun");
+    }),
+    failRun: vi.fn<Database["failRun"]>(async () => {
+      order.push("failRun");
+    }),
     getRun: vi.fn<Database["getRun"]>(),
     close: vi.fn<Database["close"]>().mockResolvedValue(undefined),
   };
@@ -150,6 +163,85 @@ function fixture() {
 }
 
 afterEach(() => vi.unstubAllEnvs());
+
+test("live mode records redacted steps before grading and returns the same run id", async () => {
+  const { deps, db, order, stdout } = fixture();
+  const secret = "private-example-key";
+  vi.stubEnv("LLM_API_KEY", secret);
+  deps.runAgent.mockImplementationOnce(async ({ onStep }) => {
+    order.push("runAgent");
+    const step = {
+      ...result.steps[0],
+      text: secret,
+      toolCalls: [
+        { ...result.steps[0].toolCalls[0], arguments: { path: secret } },
+      ],
+      toolResults: [{ ...result.steps[0].toolResults[0], content: secret }],
+    };
+    expect(onStep).toBeTypeOf("function");
+    await onStep?.(step);
+    return result;
+  });
+  expect(
+    await main(["run", "--task", "a-first", "--live", "--json"], deps),
+  ).toBe(0);
+  expect(order).toEqual([
+    "createClient",
+    "startRun",
+    "runAgent",
+    "recordStep",
+    "runTask",
+    "finishRun",
+  ]);
+  expect(db.recordStep).toHaveBeenCalledWith(
+    "live-id",
+    expect.objectContaining({
+      text: "[redacted]",
+      toolCalls: [
+        expect.objectContaining({ arguments: { path: "[redacted]" } }),
+      ],
+      toolResults: [expect.objectContaining({ content: "[redacted]" })],
+    }),
+  );
+  expect(db.finishRun).toHaveBeenCalledWith(
+    "live-id",
+    expect.objectContaining({ resolved: true }),
+    expect.anything(),
+  );
+  expect(db.recordRun).not.toHaveBeenCalled();
+  expect(db.recordSteps).not.toHaveBeenCalled();
+  expect(JSON.parse(stdout[0])).toMatchObject({ runId: "live-id" });
+});
+
+test("live mode updates the started run on error", async () => {
+  const { deps, db, stdout } = fixture();
+  deps.runAgent.mockRejectedValueOnce(new Error("could not run"));
+  expect(
+    await main(["run", "--task", "a-first", "--live", "--json"], deps),
+  ).toBe(2);
+  expect(db.failRun).toHaveBeenCalledWith(
+    "live-id",
+    expect.any(Error),
+    expect.anything(),
+  );
+  expect(db.recordError).not.toHaveBeenCalled();
+  expect(JSON.parse(stdout[0])).toMatchObject({ runId: "live-id" });
+});
+
+test.each([
+  {
+    command: "run with --no-db",
+    args: ["run", "--task", "a-first", "--live", "--no-db"],
+  },
+  { command: "run-dev", args: ["run-dev", "--live"] },
+  { command: "fix-issue", args: ["fix-issue", "--live"] },
+])("rejects --live on $command", async ({ args }) => {
+  const { deps, stderr } = fixture();
+  expect(await main(args, deps)).toBe(2);
+  expect(stderr.join(" ")).toContain("--live");
+  expect(deps.runAgent).not.toHaveBeenCalled();
+  expect(deps.createDatabase).not.toHaveBeenCalled();
+});
 const single = ["run", "--task", "sample"];
 
 test("blocks held-out tasks before constructing clients or running the agent", async () => {
