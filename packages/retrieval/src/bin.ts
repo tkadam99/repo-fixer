@@ -6,6 +6,7 @@ import type { QueryResultRow } from "pg";
 import { AstError, astChunker } from "./ast.js";
 import { EmbeddingError, embedTexts } from "./embed.js";
 import {
+  DEFAULT_RANKERS,
   evaluateCorpus,
   evaluationOutputPath,
   formatEvaluation,
@@ -24,7 +25,7 @@ const defaultBench = fileURLToPath(
 const usage = [
   "Usage: retrieval index (--root <dir> | --bench) --chunker naive|ast --corpus <name> [--dry-run]",
   '       retrieval search --corpus <name> --chunker naive|ast --query "<text>" [--k 5] [--repo <id>]',
-  "       retrieval eval --corpus <name> [--chunkers naive,ast] [--ks 1,3,5] [--json <path>]",
+  "       retrieval eval --corpus <name> [--chunkers naive,ast] [--rankers embedding,bm25] [--ks 1,3,5] [--json <path>]",
 ].join("\n");
 
 class UsageError extends Error {}
@@ -54,6 +55,7 @@ function parseCommand(args: string[]) {
   } as const;
   const evaluation = {
     chunkers: { type: "string" },
+    rankers: { type: "string", multiple: true },
     ks: { type: "string" },
     json: { type: "string" },
   } as const;
@@ -77,6 +79,21 @@ function parseCommand(args: string[]) {
       .map((value) => value.trim());
     if (!names.every(isChunker))
       throw new UsageError("--chunkers must contain only naive or ast.");
+    if (values.rankers && values.rankers.length !== 1)
+      throw new UsageError("--rankers can only be specified once.");
+    const rankers = (values.rankers?.[0] ?? DEFAULT_RANKERS.join(","))
+      .split(",")
+      .map((value) => value.trim());
+    if (
+      !rankers.every(
+        (value): value is (typeof DEFAULT_RANKERS)[number] =>
+          value === "embedding" || value === "bm25",
+      ) ||
+      new Set(rankers).size !== rankers.length
+    )
+      throw new UsageError(
+        "--rankers must list embedding or bm25 without duplicates.",
+      );
     const ranks = (values.ks ?? "1,3,5")
       .split(",")
       .map((value) => value.trim());
@@ -92,6 +109,7 @@ function parseCommand(args: string[]) {
       command,
       corpus,
       chunkers: [...new Set(names)],
+      rankers,
       ks: [...new Set(ks)],
       json: values.json,
       dryRun: false,

@@ -54,18 +54,35 @@ Known audit findings: npm audit reports three high-severity issues in dependenci
 ## Evaluate retrieval
 
 ```sh
-npm run retrieval -- eval --corpus benchmark --chunkers naive,ast --ks 1,3,5 --json retrieval-eval.json
+npm run retrieval -- eval --corpus benchmark --chunkers naive,ast --rankers embedding,bm25 --ks 1,3,5 --json retrieval-eval.json
 ```
 
 Evaluation reads an existing indexed corpus through `DATABASE_URL`.
-`--chunkers` defaults to `naive,ast` and `--ks` defaults to `1,3,5`.
+`--chunkers` defaults to `naive,ast`, `--rankers` defaults to
+`embedding,bm25`, and `--ks` defaults to `1,3,5`. Use
+`--rankers bm25` to evaluate keywords without loading the embedding model.
 Optional JSON goes to a new file outside `bench/tasks`.
 
 The query is the trimmed issue body, capped at 2,000 characters. Gold ranges
 come from the old side of the reference patch hunks. A pure insertion uses
-its old-side anchor line. Rankings fetch up to 50 chunks by cosine distance
-from either the task's own repo or all benchmark repos. The source-only
-ranking removes any path with a `tests` segment before taking the top k.
+its old-side anchor line. The embedding ranker fetches up to 50 chunks by
+cosine distance. Both rankers use either the task's own repo or all benchmark
+repos. The source-only ranking removes any path with a `tests` segment
+before taking the top k.
+
+BM25 splits text on characters other than letters and decimal digits,
+including underscores, then splits camelCase and acronym boundaries.
+It lowercases tokens and discards tokens shorter than two characters. It uses
+unique query tokens, with no stopword list or stemming. For each term with
+chunk frequency `f`, the score adds
+`IDF * f * (k1 + 1) / (f + k1 * (1 - b + b * len / avgLen))`, with
+`k1 = 1.2`, `b = 0.75`, and
+`IDF = ln(1 + (N - n + 0.5) / (n + 0.5))`. Here `N` is the number of
+chunks, `n` is the number containing the term, `len` is the chunk's token
+count, and `avgLen` is the mean token count per chunk. BM25 computes corpus
+statistics across every stored chunk for that chunker. Scope only restricts
+which chunks can be returned. BM25 ranks every positive-score candidate,
+breaking score ties by repo, path, and starting line in ascending order.
 
 - **Hit@k** counts a task when a top-k chunk is from the task's repo and a gold
   file, and its inclusive line range overlaps an old-side gold range.
@@ -77,3 +94,5 @@ ranking removes any path with a `tests` segment before taking the top k.
 The table reports counts and percentages for dev, held-out, and all tasks,
 with the sample size for each. Rows with missing gold files are flagged and
 scored as misses. Per-task first-hit ranks follow the chosen path filter.
+
+Retrieval evaluation (2026-12-05, `results/retrieval-eval-bm25-2026-12-05.json`). Query: each task's issue text. Gold: lines changed by the reference patch. Scope: within the task's repo, source files only; hit@1/3/5 over all 12 tasks (9 dev, 3 held-out). Embedding (all-MiniLM-L6-v2) with naive chunks: 9, 11, 12 of 12, returning 610, 1,630 and 1,749 characters on average. Embedding with AST chunks: 5, 8, 11 of 12 (188, 542, 870 characters). BM25 (k1 1.2, b 0.75, settings fixed in advance) with naive chunks: 6, 11, 11 of 12; with AST chunks: 4, 6, 8 of 12. Searching across all 12 repos widens the gap: naive at k=3 scores 11 of 12 with embeddings and 6 of 12 with BM25. BM25 found `py-002` at no k, because its issue text shares no words with the code. Task files are only 20 to 37 lines, so one naive chunk often covers a whole file, and this benchmark cannot show the benefit of function-level chunks. n=12, one embedding model, one run, no tuning. Differences of one or two tasks are noise.

@@ -190,6 +190,21 @@ function fakeDb() {
       .fn()
       .mockImplementation(async (sql: string, values: unknown[]) => {
         if (sql.includes("GROUP BY")) return { rows: inventory };
+        if (!sql.includes("embedding <=>")) {
+          return {
+            rows: inventory
+              .filter(({ chunker }) => chunker === values[1])
+              .map(({ repo, path }) => ({
+                repo,
+                path,
+                start_line: 5,
+                end_line: 5,
+                symbol: "example",
+                kind: "function",
+                content: repo === "sample-dev" ? "issue text" : "other source",
+              })),
+          };
+        }
         const ids = values[3] as string[];
         return {
           rows: ids.map((repo) =>
@@ -242,6 +257,7 @@ it("queries both scopes, aggregates each split, and flags absent gold files", as
     root: benchRoot,
     corpus: "bench",
     chunkers: ["naive", "ast"],
+    rankers: ["embedding"],
     ks: [1, 3],
     db,
     embed,
@@ -322,6 +338,7 @@ it.each([
         root: benchRoot,
         corpus: "bench",
         chunkers: ["ast"],
+        rankers: ["embedding"],
         ks: [1],
         db,
         embed,
@@ -335,10 +352,154 @@ const args = ["eval", "--corpus", "bench"];
 const env = {
   DATABASE_URL: "postgres://fake:example-secret@localhost/example",
 };
+
+it("runs BM25-only without invoking the embedder or applying the embedding candidate cap", async () => {
+  const { db, embed } = fakeDb();
+  const queryKeywords = "issue text";
+  const keyword = {
+    repo: "sample-dev",
+    path: "src/app.py",
+    start_line: 5,
+    end_line: 5,
+    symbol: "example",
+    kind: "function",
+    content: queryKeywords,
+  };
+  db.query.mockResolvedValueOnce({ rows: inventory }).mockResolvedValueOnce({
+    rows: [
+      ...Array.from({ length: 51 }, (_, i) => ({
+        ...keyword,
+        path: `a/tests/test_${i}.py`,
+      })),
+      keyword,
+      { ...keyword, repo: "sample-held", content: "unknown" },
+    ],
+  });
+  const stdout = vi.fn();
+  const path = join(tmp, "bm25.json");
+  expect(
+    await main(
+      [...args, "--chunkers", "naive", "--rankers", "bm25", "--json", path],
+      {
+        env,
+        makeDatabase: () => db,
+        embed,
+        benchRoot,
+        stdout,
+      },
+    ),
+  ).toBe(0);
+  expect(embed).not.toHaveBeenCalled();
+  expect(db.query).toHaveBeenCalledTimes(2);
+  expect(db.query.mock.calls[1]).toEqual([
+    expect.stringMatching(
+      /SELECT repo, path, start_line, end_line, symbol, kind, content\s+FROM[\s\S]+WHERE corpus = \$1 AND chunker = \$2/,
+    ),
+    ["bench", "naive"],
+  ]);
+  const report = JSON.parse(await readFile(path, "utf8"));
+  expect(report.settings.rankers).toEqual(["bm25"]);
+  expect(report.details).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        taskId: "sample-dev",
+        ranker: "bm25",
+        scope: "within-repo",
+        filter: "all-files",
+        firstHitRank: 52,
+      }),
+      expect.objectContaining({
+        taskId: "sample-dev",
+        ranker: "bm25",
+        scope: "within-repo",
+        filter: "source-only",
+        firstHitRank: 1,
+        firstHitDistance: null,
+        firstHitScore: expect.any(Number),
+      }),
+    ]),
+  );
+});
+
+it("keeps the embedding queries, detail rows, and aggregate rows when both rankers run", async () => {
+  const options = {
+    root: benchRoot,
+    corpus: "bench",
+    chunkers: ["naive", "ast"],
+    ks: [1, 3],
+  } as const;
+  const baseline = fakeDb();
+  const both = fakeDb();
+  const embedding = await evaluateCorpus({
+    ...options,
+    ...baseline,
+    rankers: ["embedding"],
+  });
+  const combined = await evaluateCorpus({
+    ...options,
+    ...both,
+    rankers: ["embedding", "bm25"],
+  });
+  expect(both.embed.mock.calls).toEqual(baseline.embed.mock.calls);
+  expect(
+    both.db.query.mock.calls.filter(([sql]) => sql.includes("embedding <=>")),
+  ).toEqual(
+    baseline.db.query.mock.calls.filter(([sql]) =>
+      sql.includes("embedding <=>"),
+    ),
+  );
+  expect(
+    both.db.query.mock.calls.filter(([sql]) =>
+      sql.includes("ORDER BY repo, path"),
+    ),
+  ).toEqual([
+    [
+      expect.stringContaining("WHERE corpus = $1 AND chunker = $2"),
+      ["bench", "naive"],
+    ],
+    [
+      expect.stringContaining("WHERE corpus = $1 AND chunker = $2"),
+      ["bench", "ast"],
+    ],
+  ]);
+  expect(
+    combined.summary.filter(({ ranker }) => ranker === "embedding"),
+  ).toEqual(embedding.summary);
+  expect(
+    combined.details.filter(({ ranker }) => ranker === "embedding"),
+  ).toEqual(embedding.details);
+  expect(
+    combined.details.some(
+      ({ ranker, firstHitScore }) =>
+        ranker === "bm25" && typeof firstHitScore === "number",
+    ),
+  ).toBe(true);
+});
+
 it.each([
   {
     flags: ["--chunkers", "naive,other"],
     error: "--chunkers must contain only naive or ast.",
+  },
+  {
+    flags: ["--rankers", "embedding,other"],
+    error: "--rankers must list embedding or bm25 without duplicates.",
+  },
+  {
+    flags: ["--rankers", "bm25,bm25"],
+    error: "--rankers must list embedding or bm25 without duplicates.",
+  },
+  {
+    flags: ["--rankers", ""],
+    error: "--rankers must list embedding or bm25 without duplicates.",
+  },
+  {
+    flags: ["--rankers", "embedding,"],
+    error: "--rankers must list embedding or bm25 without duplicates.",
+  },
+  {
+    flags: ["--rankers", "bm25", "--rankers", "bm25"],
+    error: "--rankers can only be specified once.",
   },
   { flags: ["--ks", "0,5"], error: "--ks must contain integers from 1 to 20." },
   {
@@ -402,9 +563,10 @@ it("writes redacted JSON and emits a readable summary through the eval command",
     settings: {
       corpus: "[redacted]",
       chunkers: ["naive", "ast"],
+      rankers: ["embedding", "bm25"],
       ks: [1, 3, 5],
     },
-    missingGoldRows: 4,
+    missingGoldRows: 8,
   });
   expect(db.close).toHaveBeenCalledTimes(1);
   expect(db.connect).not.toHaveBeenCalled();

@@ -8,6 +8,8 @@ import {
   resolve,
   sep,
 } from "node:path";
+import { createBm25 } from "./bm25.js";
+import type { Bm25Hit, KeywordChunk } from "./bm25.js";
 import { EMBEDDING_MODEL } from "./embed.js";
 import { overlaps, parseGold } from "./gold.js";
 import type { Gold } from "./gold.js";
@@ -20,11 +22,14 @@ const maxQueryChars = 2_000;
 const rankedLimit = 50;
 const scopes = ["within-repo", "all-repos"] as const;
 const filters = ["all-files", "source-only"] as const;
+export const DEFAULT_RANKERS = ["embedding", "bm25"] as const;
 
 type Split = "dev" | "heldout";
 type Scope = (typeof scopes)[number];
 type FileFilter = (typeof filters)[number];
 type ChunkerName = Chunker["name"];
+type Ranker = (typeof DEFAULT_RANKERS)[number];
+type RankedHit = SearchHit | Bm25Hit;
 
 interface EvaluationTask {
   id: string;
@@ -91,11 +96,11 @@ export async function loadEvaluationTasks(
   );
 }
 
-function matchesFile(task: EvaluationTask, hit: SearchHit): boolean {
+function matchesFile(task: EvaluationTask, hit: RankedHit): boolean {
   return hit.repo === task.id && task.gold.has(hit.path);
 }
 
-function matchesLines(task: EvaluationTask, hit: SearchHit): boolean {
+function matchesLines(task: EvaluationTask, hit: RankedHit): boolean {
   return (
     hit.repo === task.id &&
     (task.gold
@@ -109,10 +114,11 @@ function matchesLines(task: EvaluationTask, hit: SearchHit): boolean {
 
 export function scoreRanking(
   task: EvaluationTask,
-  ranked: SearchHit[],
+  ranked: RankedHit[],
   filter: FileFilter,
   ks: readonly number[],
   missingGoldFiles: string[] = [],
+  ranker: Ranker = "embedding",
 ) {
   const candidates =
     filter === "all-files"
@@ -122,9 +128,13 @@ export function scoreRanking(
     ? -1
     : candidates.findIndex((hit) => matchesLines(task, hit));
   const top = candidates[0];
+  const first = candidates[firstHit];
   return {
     firstHitRank: firstHit === -1 ? null : firstHit + 1,
-    firstHitDistance: firstHit === -1 ? null : candidates[firstHit].distance,
+    firstHitDistance: first && "distance" in first ? first.distance : null,
+    ...(ranker === "bm25" && {
+      firstHitScore: first && "score" in first ? first.score : null,
+    }),
     top: top
       ? {
           repo: top.repo,
@@ -156,6 +166,7 @@ interface Detail extends ReturnType<typeof scoreRanking> {
   taskId: string;
   split: Split;
   chunker: ChunkerName;
+  ranker: Ranker;
   scope: Scope;
   filter: FileFilter;
 }
@@ -164,6 +175,7 @@ interface EvaluationOptions {
   root: string;
   corpus: string;
   chunkers: readonly ChunkerName[];
+  rankers?: readonly Ranker[];
   ks: readonly number[];
   embed: (texts: string[]) => Promise<number[][]>;
   db: SearchDatabase;
@@ -180,17 +192,22 @@ interface InventoryRow {
 function summarize(
   details: Detail[],
   chunkers: readonly ChunkerName[],
+  rankers: readonly Ranker[],
   ks: readonly number[],
 ) {
   const summary = [];
+  const variants = chunkers.flatMap((chunker) =>
+    rankers.map((ranker) => ({ chunker, ranker })),
+  );
   for (const split of ["dev", "heldout", "all"] as const) {
-    for (const chunker of chunkers) {
+    for (const { chunker, ranker } of variants) {
       for (const scope of scopes) {
         for (const filter of filters) {
           const rows = details.filter(
             (detail) =>
               (split === "all" || detail.split === split) &&
               detail.chunker === chunker &&
+              detail.ranker === ranker &&
               detail.scope === scope &&
               detail.filter === filter,
           );
@@ -205,6 +222,7 @@ function summarize(
             summary.push({
               split,
               chunker,
+              ranker,
               scope,
               filter,
               k,
@@ -227,6 +245,7 @@ export async function evaluateCorpus({
   root,
   corpus,
   chunkers,
+  rankers = DEFAULT_RANKERS,
   ks,
   db,
   embed,
@@ -260,41 +279,72 @@ export async function evaluateCorpus({
       JSON.stringify([chunker, repo, path]),
     ),
   );
-  const vectors = await embed(tasks.map(({ query }) => query));
-  if (vectors.length !== tasks.length)
+  const vectors = rankers.includes("embedding")
+    ? await embed(tasks.map(({ query }) => query))
+    : undefined;
+  if (vectors && vectors.length !== tasks.length)
     throw new IndexError("Expected one embedding per benchmark task.");
+  const keywordRankers = new Map<ChunkerName, ReturnType<typeof createBm25>>();
+  if (rankers.includes("bm25")) {
+    for (const chunker of chunkers) {
+      const { rows: chunks } = await db.query<KeywordChunk>(
+        `SELECT repo, path, start_line, end_line, symbol, kind, content
+         FROM public.code_chunks
+         WHERE corpus = $1 AND chunker = $2
+         ORDER BY repo, path, start_line, end_line`,
+        [corpus, chunker],
+      );
+      keywordRankers.set(chunker, createBm25(chunks));
+    }
+  }
+  const benchmarkRepos = new Set(ids);
   const details: Detail[] = [];
   for (const [i, task] of tasks.entries()) {
-    const vector = vectorString(vectors[i]);
+    const vector = vectors ? vectorString(vectors[i]) : null;
     for (const chunker of chunkers) {
       const missing = [...task.gold.keys()].filter(
         (path) => !coveredFiles.has(JSON.stringify([chunker, task.id, path])),
       );
-      for (const scope of scopes) {
-        const { rows: ranked } = await db.query<SearchHit>(
-          `SELECT repo, path, start_line, end_line, symbol, kind, content,
+      for (const ranker of rankers) {
+        const keywords =
+          ranker === "bm25"
+            ? (keywordRankers.get(chunker)?.(task.query, benchmarkRepos) ?? [])
+            : undefined;
+        for (const scope of scopes) {
+          const ranked =
+            keywords ??
+            (
+              await db.query<SearchHit>(
+                `SELECT repo, path, start_line, end_line, symbol, kind, content,
                   embedding <=> $1::vector AS distance
            FROM public.code_chunks
            WHERE corpus = $2 AND chunker = $3 AND repo = ANY($4::text[])
            ORDER BY embedding <=> $1::vector, id
            LIMIT $5`,
-          [
-            vector,
-            corpus,
-            chunker,
-            scope === "within-repo" ? [task.id] : ids,
-            rankedLimit,
-          ],
-        );
-        for (const filter of filters)
-          details.push({
-            taskId: task.id,
-            split: task.split,
-            chunker,
-            scope,
-            filter,
-            ...scoreRanking(task, ranked, filter, ks, missing),
-          });
+                [
+                  vector,
+                  corpus,
+                  chunker,
+                  scope === "within-repo" ? [task.id] : ids,
+                  rankedLimit,
+                ],
+              )
+            ).rows;
+          const scoped =
+            keywords && scope === "within-repo"
+              ? ranked.filter(({ repo }) => repo === task.id)
+              : ranked;
+          for (const filter of filters)
+            details.push({
+              taskId: task.id,
+              split: task.split,
+              chunker,
+              ranker,
+              scope,
+              filter,
+              ...scoreRanking(task, scoped, filter, ks, missing, ranker),
+            });
+        }
       }
     }
   }
@@ -303,6 +353,7 @@ export async function evaluateCorpus({
       model: EMBEDDING_MODEL,
       corpus,
       chunkers,
+      rankers,
       ks,
       date: now().toISOString(),
       windowChars: DEFAULT_WINDOW_CHARS,
@@ -320,7 +371,7 @@ export async function evaluateCorpus({
         truncated,
       })),
     },
-    summary: summarize(details, chunkers, ks),
+    summary: summarize(details, chunkers, rankers, ks),
     details,
     missingGoldRows: details.filter(
       ({ missingGoldFiles }) => missingGoldFiles.length > 0,
@@ -339,6 +390,7 @@ export function formatEvaluation(report: Report): string[] {
     [
       "Split",
       "Chunker",
+      "Ranker",
       "Scope",
       "Filter",
       "k",
@@ -349,6 +401,7 @@ export function formatEvaluation(report: Report): string[] {
     ...report.summary.map((row) => [
       row.split === "heldout" ? "held-out" : row.split,
       row.chunker,
+      row.ranker,
       row.scope,
       row.filter,
       String(row.k),
@@ -362,10 +415,11 @@ export function formatEvaluation(report: Report): string[] {
       "Task",
       "Split",
       "Chunker",
+      "Ranker",
       "Scope",
       "Filter",
       "First hit",
-      "Distance",
+      "Distance / BM25 score",
       "Top result",
       "Missing gold files",
     ],
@@ -373,10 +427,11 @@ export function formatEvaluation(report: Report): string[] {
       row.taskId,
       row.split === "heldout" ? "held-out" : row.split,
       row.chunker,
+      row.ranker,
       row.scope,
       row.filter,
       String(row.firstHitRank ?? "none"),
-      row.firstHitDistance?.toFixed(4) ?? "—",
+      (row.firstHitDistance ?? row.firstHitScore)?.toFixed(4) ?? "—",
       row.top
         ? `${row.top.repo}/${row.top.path}:${row.top.startLine}-${row.top.endLine} (${row.top.symbol ?? "no symbol"})`
         : "none",
