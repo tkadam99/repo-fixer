@@ -1,8 +1,11 @@
 import type { Chunk, Chunker } from "./types.js";
 
+export const DEFAULT_WINDOW_CHARS = 1_200;
+export const DEFAULT_OVERLAP_CHARS = 200;
+
 export function naiveChunker({
-  windowChars = 1_200,
-  overlapChars = 200,
+  windowChars = DEFAULT_WINDOW_CHARS,
+  overlapChars = DEFAULT_OVERLAP_CHARS,
 } = {}): Chunker {
   if (!Number.isSafeInteger(windowChars) || windowChars < 1)
     throw new RangeError("windowChars must be a positive integer.");

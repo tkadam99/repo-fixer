@@ -265,7 +265,7 @@ it("rejects duplicate line ranges before replacing existing chunks", async () =>
 });
 
 it.each([
-  { args: ["run"], error: "Expected the index or search command." },
+  { args: ["run"], error: "Expected the index, search, or eval command." },
   {
     args: ["index", "--chunker", "naive", "--corpus", "test"],
     error: "Choose exactly one of --root or --bench.",

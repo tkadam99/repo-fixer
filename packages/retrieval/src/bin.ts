@@ -2,13 +2,21 @@ import { loadEnvFile } from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import pg from "pg";
+import type { QueryResultRow } from "pg";
 import { AstError, astChunker } from "./ast.js";
 import { EmbeddingError, embedTexts } from "./embed.js";
+import {
+  evaluateCorpus,
+  evaluationOutputPath,
+  formatEvaluation,
+  writeEvaluationJson,
+} from "./eval.js";
 import { indexCorpus, IndexError } from "./index.js";
 import type { IndexDatabase } from "./index.js";
 import { naiveChunker } from "./naive.js";
 import { formatSearchHit, searchChunks } from "./search.js";
-import type { SearchDatabase, SearchHit } from "./search.js";
+import type { SearchDatabase } from "./search.js";
+import type { Chunker } from "./types.js";
 
 const defaultBench = fileURLToPath(
   new URL("../../../bench/tasks/", import.meta.url),
@@ -16,43 +24,81 @@ const defaultBench = fileURLToPath(
 const usage = [
   "Usage: retrieval index (--root <dir> | --bench) --chunker naive|ast --corpus <name> [--dry-run]",
   '       retrieval search --corpus <name> --chunker naive|ast --query "<text>" [--k 5] [--repo <id>]',
+  "       retrieval eval --corpus <name> [--chunkers naive,ast] [--ks 1,3,5] [--json <path>]",
 ].join("\n");
 
 class UsageError extends Error {}
 
+function isChunker(value: string): value is Chunker["name"] {
+  return value === "naive" || value === "ast";
+}
+
 function parseCommand(args: string[]) {
   const [command, ...flags] = args;
-  if (command !== "index" && command !== "search")
-    throw new UsageError("Expected the index or search command.");
+  if (command !== "index" && command !== "search" && command !== "eval")
+    throw new UsageError("Expected the index, search, or eval command.");
   const shared = {
-    chunker: { type: "string" },
     corpus: { type: "string" },
   } as const;
   const index = {
+    chunker: { type: "string" },
     root: { type: "string" },
     bench: { type: "boolean" },
     "dry-run": { type: "boolean" },
   } as const;
   const search = {
+    chunker: { type: "string" },
     query: { type: "string" },
     k: { type: "string" },
     repo: { type: "string" },
   } as const;
+  const evaluation = {
+    chunkers: { type: "string" },
+    ks: { type: "string" },
+    json: { type: "string" },
+  } as const;
   const { values } = parseArgs({
     args: flags,
-    options: { ...shared, ...index, ...search },
+    options: { ...shared, ...index, ...search, ...evaluation },
   });
-  if (values.chunker !== "naive" && values.chunker !== "ast")
-    throw new UsageError("Choose naive or ast as the chunker.");
+  const own = { index, search, eval: evaluation }[command];
   if (
-    Object.keys(command === "index" ? search : index).some((flag) =>
-      Object.hasOwn(values, flag),
+    Object.keys(values).some(
+      (flag) => !Object.hasOwn(shared, flag) && !Object.hasOwn(own, flag),
     )
   )
     throw new UsageError("Invalid retrieval options.");
   if (!values.corpus?.trim())
     throw new UsageError("Provide a corpus name with --corpus.");
   const { corpus, chunker } = values;
+  if (command === "eval") {
+    const names = (values.chunkers ?? "naive,ast")
+      .split(",")
+      .map((value) => value.trim());
+    if (!names.every(isChunker))
+      throw new UsageError("--chunkers must contain only naive or ast.");
+    const ranks = (values.ks ?? "1,3,5")
+      .split(",")
+      .map((value) => value.trim());
+    const ks = ranks.map(Number);
+    if (
+      ranks.some((rank) => !rank || /[^0-9]/.test(rank)) ||
+      ks.some((k) => k < 1 || k > 20)
+    )
+      throw new UsageError("--ks must contain integers from 1 to 20.");
+    if (values.json !== undefined && !values.json.trim())
+      throw new UsageError("--json requires a non-empty output path.");
+    return {
+      command,
+      corpus,
+      chunkers: [...new Set(names)],
+      ks: [...new Set(ks)],
+      json: values.json,
+      dryRun: false,
+    } as const;
+  }
+  if (chunker === undefined || !isChunker(chunker))
+    throw new UsageError("Choose naive or ast as the chunker.");
   if (command === "search") {
     const query = values.query?.trim();
     if (!query || Array.from(values.query ?? "").length > 2000)
@@ -100,7 +146,9 @@ function createDatabase(connectionString: string): CliDatabase {
   pool.on("error", () => {});
   return {
     connect: () => pool.connect(),
-    query: (sql, values) => pool.query<SearchHit>(sql, values),
+    query<Row extends QueryResultRow>(sql: string, values: unknown[]) {
+      return pool.query<Row>(sql, values);
+    },
     close: () => pool.end(),
   };
 }
@@ -170,18 +218,34 @@ export async function main(
   const connectionString = env.DATABASE_URL;
   if (!command.dryRun && !connectionString?.trim()) {
     stderr(
-      command.command === "search"
-        ? "Set DATABASE_URL to search chunks in Postgres."
-        : "Set DATABASE_URL to index chunks in Postgres.",
+      {
+        search: "Set DATABASE_URL to search chunks in Postgres.",
+        index: "Set DATABASE_URL to index chunks in Postgres.",
+        eval: "Set DATABASE_URL to evaluate chunks in Postgres.",
+      }[command.command],
     );
     return 2;
   }
   let db: CliDatabase | undefined;
   let code = 0;
   try {
+    const jsonPath =
+      command.command === "eval" && command.json
+        ? await evaluationOutputPath(command.json, benchRoot)
+        : undefined;
     if (!command.dryRun && connectionString)
       db = makeDatabase(connectionString);
-    if (command.command === "search") {
+    if (command.command === "eval") {
+      if (!db) throw new IndexError("Evaluation requires a database.");
+      const report = await evaluateCorpus({
+        ...command,
+        root: benchRoot,
+        db,
+        embed,
+      });
+      if (jsonPath) await writeEvaluationJson(jsonPath, report, redact);
+      for (const line of formatEvaluation(report)) stdout(redact(line));
+    } else if (command.command === "search") {
       if (!db) throw new IndexError("Search requires a database.");
       const hits = await searchChunks({ ...command, db, embed });
       hits.forEach((hit, i) => stdout(redact(formatSearchHit(hit, i + 1))));
@@ -205,9 +269,13 @@ export async function main(
         error instanceof EmbeddingError ||
         error instanceof AstError
         ? redact(error.message)
-        : command.command === "search"
-          ? "Could not search the corpus. Check the embedding model and retrieval schema."
-          : "Could not index the corpus. Check the source directory, embedding model, and retrieval schema.",
+        : {
+            search:
+              "Could not search the corpus. Check the embedding model and retrieval schema.",
+            index:
+              "Could not index the corpus. Check the source directory, embedding model, and retrieval schema.",
+            eval: "Could not evaluate the corpus. Check the benchmark directory, embedding model, and retrieval schema.",
+          }[command.command],
     );
     code = 1;
   } finally {

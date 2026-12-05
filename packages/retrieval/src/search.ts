@@ -1,4 +1,5 @@
 import { IndexError, vectorString } from "./index.js";
+import type { QueryResultRow } from "pg";
 import type { Chunker } from "./types.js";
 
 export interface SearchHit {
@@ -13,7 +14,10 @@ export interface SearchHit {
 }
 
 export interface SearchDatabase {
-  query(sql: string, values: unknown[]): Promise<{ rows: SearchHit[] }>;
+  query<Row extends QueryResultRow>(
+    sql: string,
+    values: unknown[],
+  ): Promise<{ rows: Row[] }>;
 }
 
 interface SearchOptions {
@@ -38,7 +42,7 @@ export async function searchChunks({
   const [embedding] = await embed([query]);
   if (!embedding)
     throw new IndexError("Expected an embedding for the search query.");
-  const { rows } = await db.query(
+  const { rows } = await db.query<SearchHit>(
     `SELECT repo, path, start_line, end_line, symbol, kind, content,
             embedding <=> $1::vector AS distance
      FROM public.code_chunks

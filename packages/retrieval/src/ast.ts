@@ -1,5 +1,9 @@
 import { createRequire } from "node:module";
-import { naiveChunker } from "./naive.js";
+import {
+  DEFAULT_OVERLAP_CHARS,
+  DEFAULT_WINDOW_CHARS,
+  naiveChunker,
+} from "./naive.js";
 import type { Chunk, Chunker } from "./types.js";
 
 type Position = { row: number; column: number };
@@ -74,7 +78,7 @@ function uncovered(range: Range, excluded: Definition[]): Range[] {
 }
 
 export async function astChunker({
-  windowChars = 1_200,
+  windowChars = DEFAULT_WINDOW_CHARS,
   loadParser = loadPythonParser,
 }: {
   windowChars?: number;
@@ -82,7 +86,7 @@ export async function astChunker({
 } = {}): Promise<Chunker> {
   const fallback = naiveChunker({
     windowChars,
-    overlapChars: Math.min(200, windowChars - 1),
+    overlapChars: Math.min(DEFAULT_OVERLAP_CHARS, windowChars - 1),
   });
   let parser: PythonParser;
   try {

@@ -1,0 +1,4583 @@
+{
+  "settings": {
+    "model": "Xenova/all-MiniLM-L6-v2",
+    "corpus": "benchmark",
+    "chunkers": [
+      "naive",
+      "ast"
+    ],
+    "ks": [
+      1,
+      3,
+      5
+    ],
+    "date": "2026-12-05T18:44:31.597Z",
+    "windowChars": 1200,
+    "overlapChars": {
+      "naive": 200,
+      "ast": 0,
+      "astFallback": 200
+    },
+    "maxQueryChars": 2000,
+    "rankedLimit": 50,
+    "chunksPerChunker": {
+      "naive": 69,
+      "ast": 293
+    },
+    "queries": [
+      {
+        "taskId": "py-001-pagination",
+        "split": "dev",
+        "truncated": false
+      },
+      {
+        "taskId": "py-002-config-defaults",
+        "split": "dev",
+        "truncated": false
+      },
+      {
+        "taskId": "py-003-null-email",
+        "split": "dev",
+        "truncated": false
+      },
+      {
+        "taskId": "py-004-adjacent-slots",
+        "split": "heldout",
+        "truncated": false
+      },
+      {
+        "taskId": "py-005-shared-default",
+        "split": "dev",
+        "truncated": false
+      },
+      {
+        "taskId": "py-006-tie-order",
+        "split": "dev",
+        "truncated": false
+      },
+      {
+        "taskId": "py-007-username-regex",
+        "split": "dev",
+        "truncated": false
+      },
+      {
+        "taskId": "py-008-discount-mutation",
+        "split": "dev",
+        "truncated": false
+      },
+      {
+        "taskId": "py-009-average-division",
+        "split": "heldout",
+        "truncated": false
+      },
+      {
+        "taskId": "py-010-window-range",
+        "split": "dev",
+        "truncated": false
+      },
+      {
+        "taskId": "py-011-free-shipping",
+        "split": "dev",
+        "truncated": false
+      },
+      {
+        "taskId": "py-012-stale-stock",
+        "split": "heldout",
+        "truncated": false
+      }
+    ]
+  },
+  "summary": [
+    {
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "within-repo",
+      "filter": "all-files",
+      "k": 1,
+      "n": 9,
+      "hit": 2,
+      "fileHit": 2,
+      "hitPercent": 22.22222222222222,
+      "fileHitPercent": 22.22222222222222,
+      "meanCharacters": 585.8888888888889
+    },
+    {
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "within-repo",
+      "filter": "all-files",
+      "k": 3,
+      "n": 9,
+      "hit": 7,
+      "fileHit": 7,
+      "hitPercent": 77.77777777777777,
+      "fileHitPercent": 77.77777777777777,
+      "meanCharacters": 1867.6666666666667
+    },
+    {
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "within-repo",
+      "filter": "all-files",
+      "k": 5,
+      "n": 9,
+      "hit": 8,
+      "fileHit": 8,
+      "hitPercent": 88.88888888888889,
+      "fileHitPercent": 88.88888888888889,
+      "meanCharacters": 3191
+    },
+    {
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "within-repo",
+      "filter": "source-only",
+      "k": 1,
+      "n": 9,
+      "hit": 7,
+      "fileHit": 7,
+      "hitPercent": 77.77777777777777,
+      "fileHitPercent": 77.77777777777777,
+      "meanCharacters": 562.6666666666666
+    },
+    {
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "within-repo",
+      "filter": "source-only",
+      "k": 3,
+      "n": 9,
+      "hit": 8,
+      "fileHit": 8,
+      "hitPercent": 88.88888888888889,
+      "fileHitPercent": 88.88888888888889,
+      "meanCharacters": 1611.2222222222222
+    },
+    {
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "within-repo",
+      "filter": "source-only",
+      "k": 5,
+      "n": 9,
+      "hit": 9,
+      "fileHit": 9,
+      "hitPercent": 100,
+      "fileHitPercent": 100,
+      "meanCharacters": 1754.111111111111
+    },
+    {
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "all-repos",
+      "filter": "all-files",
+      "k": 1,
+      "n": 9,
+      "hit": 2,
+      "fileHit": 2,
+      "hitPercent": 22.22222222222222,
+      "fileHitPercent": 22.22222222222222,
+      "meanCharacters": 573.8888888888889
+    },
+    {
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "all-repos",
+      "filter": "all-files",
+      "k": 3,
+      "n": 9,
+      "hit": 6,
+      "fileHit": 6,
+      "hitPercent": 66.66666666666667,
+      "fileHitPercent": 66.66666666666667,
+      "meanCharacters": 1891.5555555555557
+    },
+    {
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "all-repos",
+      "filter": "all-files",
+      "k": 5,
+      "n": 9,
+      "hit": 7,
+      "fileHit": 7,
+      "hitPercent": 77.77777777777777,
+      "fileHitPercent": 77.77777777777777,
+      "meanCharacters": 3365.1111111111113
+    },
+    {
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "all-repos",
+      "filter": "source-only",
+      "k": 1,
+      "n": 9,
+      "hit": 6,
+      "fileHit": 6,
+      "hitPercent": 66.66666666666667,
+      "fileHitPercent": 66.66666666666667,
+      "meanCharacters": 555.4444444444445
+    },
+    {
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "all-repos",
+      "filter": "source-only",
+      "k": 3,
+      "n": 9,
+      "hit": 8,
+      "fileHit": 8,
+      "hitPercent": 88.88888888888889,
+      "fileHitPercent": 88.88888888888889,
+      "meanCharacters": 1786.5555555555557
+    },
+    {
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "all-repos",
+      "filter": "source-only",
+      "k": 5,
+      "n": 9,
+      "hit": 8,
+      "fileHit": 8,
+      "hitPercent": 88.88888888888889,
+      "fileHitPercent": 88.88888888888889,
+      "meanCharacters": 2882.777777777778
+    },
+    {
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "within-repo",
+      "filter": "all-files",
+      "k": 1,
+      "n": 9,
+      "hit": 2,
+      "fileHit": 3,
+      "hitPercent": 22.22222222222222,
+      "fileHitPercent": 33.333333333333336,
+      "meanCharacters": 150.66666666666666
+    },
+    {
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "within-repo",
+      "filter": "all-files",
+      "k": 3,
+      "n": 9,
+      "hit": 6,
+      "fileHit": 6,
+      "hitPercent": 66.66666666666667,
+      "fileHitPercent": 66.66666666666667,
+      "meanCharacters": 536.3333333333334
+    },
+    {
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "within-repo",
+      "filter": "all-files",
+      "k": 5,
+      "n": 9,
+      "hit": 6,
+      "fileHit": 6,
+      "hitPercent": 66.66666666666667,
+      "fileHitPercent": 66.66666666666667,
+      "meanCharacters": 846.2222222222222
+    },
+    {
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "within-repo",
+      "filter": "source-only",
+      "k": 1,
+      "n": 9,
+      "hit": 4,
+      "fileHit": 6,
+      "hitPercent": 44.44444444444444,
+      "fileHitPercent": 66.66666666666667,
+      "meanCharacters": 184.33333333333334
+    },
+    {
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "within-repo",
+      "filter": "source-only",
+      "k": 3,
+      "n": 9,
+      "hit": 6,
+      "fileHit": 7,
+      "hitPercent": 66.66666666666667,
+      "fileHitPercent": 77.77777777777777,
+      "meanCharacters": 565.7777777777778
+    },
+    {
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "within-repo",
+      "filter": "source-only",
+      "k": 5,
+      "n": 9,
+      "hit": 8,
+      "fileHit": 8,
+      "hitPercent": 88.88888888888889,
+      "fileHitPercent": 88.88888888888889,
+      "meanCharacters": 877.4444444444445
+    },
+    {
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "all-repos",
+      "filter": "all-files",
+      "k": 1,
+      "n": 9,
+      "hit": 2,
+      "fileHit": 3,
+      "hitPercent": 22.22222222222222,
+      "fileHitPercent": 33.333333333333336,
+      "meanCharacters": 150.66666666666666
+    },
+    {
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "all-repos",
+      "filter": "all-files",
+      "k": 3,
+      "n": 9,
+      "hit": 6,
+      "fileHit": 6,
+      "hitPercent": 66.66666666666667,
+      "fileHitPercent": 66.66666666666667,
+      "meanCharacters": 536.3333333333334
+    },
+    {
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "all-repos",
+      "filter": "all-files",
+      "k": 5,
+      "n": 9,
+      "hit": 6,
+      "fileHit": 6,
+      "hitPercent": 66.66666666666667,
+      "fileHitPercent": 66.66666666666667,
+      "meanCharacters": 839.1111111111111
+    },
+    {
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "all-repos",
+      "filter": "source-only",
+      "k": 1,
+      "n": 9,
+      "hit": 4,
+      "fileHit": 6,
+      "hitPercent": 44.44444444444444,
+      "fileHitPercent": 66.66666666666667,
+      "meanCharacters": 184.33333333333334
+    },
+    {
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "all-repos",
+      "filter": "source-only",
+      "k": 3,
+      "n": 9,
+      "hit": 6,
+      "fileHit": 7,
+      "hitPercent": 66.66666666666667,
+      "fileHitPercent": 77.77777777777777,
+      "meanCharacters": 553.6666666666666
+    },
+    {
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "all-repos",
+      "filter": "source-only",
+      "k": 5,
+      "n": 9,
+      "hit": 6,
+      "fileHit": 7,
+      "hitPercent": 66.66666666666667,
+      "fileHitPercent": 77.77777777777777,
+      "meanCharacters": 879.8888888888889
+    },
+    {
+      "split": "heldout",
+      "chunker": "naive",
+      "scope": "within-repo",
+      "filter": "all-files",
+      "k": 1,
+      "n": 3,
+      "hit": 0,
+      "fileHit": 0,
+      "hitPercent": 0,
+      "fileHitPercent": 0,
+      "meanCharacters": 740
+    },
+    {
+      "split": "heldout",
+      "chunker": "naive",
+      "scope": "within-repo",
+      "filter": "all-files",
+      "k": 3,
+      "n": 3,
+      "hit": 2,
+      "fileHit": 2,
+      "hitPercent": 66.66666666666667,
+      "fileHitPercent": 66.66666666666667,
+      "meanCharacters": 2183.6666666666665
+    },
+    {
+      "split": "heldout",
+      "chunker": "naive",
+      "scope": "within-repo",
+      "filter": "all-files",
+      "k": 5,
+      "n": 3,
+      "hit": 2,
+      "fileHit": 2,
+      "hitPercent": 66.66666666666667,
+      "fileHitPercent": 66.66666666666667,
+      "meanCharacters": 3434.6666666666665
+    },
+    {
+      "split": "heldout",
+      "chunker": "naive",
+      "scope": "within-repo",
+      "filter": "source-only",
+      "k": 1,
+      "n": 3,
+      "hit": 2,
+      "fileHit": 2,
+      "hitPercent": 66.66666666666667,
+      "fileHitPercent": 66.66666666666667,
+      "meanCharacters": 753
+    },
+    {
+      "split": "heldout",
+      "chunker": "naive",
+      "scope": "within-repo",
+      "filter": "source-only",
+      "k": 3,
+      "n": 3,
+      "hit": 3,
+      "fileHit": 3,
+      "hitPercent": 100,
+      "fileHitPercent": 100,
+      "meanCharacters": 1685.3333333333333
+    },
+    {
+      "split": "heldout",
+      "chunker": "naive",
+      "scope": "within-repo",
+      "filter": "source-only",
+      "k": 5,
+      "n": 3,
+      "hit": 3,
+      "fileHit": 3,
+      "hitPercent": 100,
+      "fileHitPercent": 100,
+      "meanCharacters": 1734
+    },
+    {
+      "split": "heldout",
+      "chunker": "naive",
+      "scope": "all-repos",
+      "filter": "all-files",
+      "k": 1,
+      "n": 3,
+      "hit": 0,
+      "fileHit": 0,
+      "hitPercent": 0,
+      "fileHitPercent": 0,
+      "meanCharacters": 740
+    },
+    {
+      "split": "heldout",
+      "chunker": "naive",
+      "scope": "all-repos",
+      "filter": "all-files",
+      "k": 3,
+      "n": 3,
+      "hit": 1,
+      "fileHit": 1,
+      "hitPercent": 33.333333333333336,
+      "fileHitPercent": 33.333333333333336,
+      "meanCharacters": 2138.6666666666665
+    },
+    {
+      "split": "heldout",
+      "chunker": "naive",
+      "scope": "all-repos",
+      "filter": "all-files",
+      "k": 5,
+      "n": 3,
+      "hit": 2,
+      "fileHit": 2,
+      "hitPercent": 66.66666666666667,
+      "fileHitPercent": 66.66666666666667,
+      "meanCharacters": 3276.6666666666665
+    },
+    {
+      "split": "heldout",
+      "chunker": "naive",
+      "scope": "all-repos",
+      "filter": "source-only",
+      "k": 1,
+      "n": 3,
+      "hit": 1,
+      "fileHit": 1,
+      "hitPercent": 33.333333333333336,
+      "fileHitPercent": 33.333333333333336,
+      "meanCharacters": 765.6666666666666
+    },
+    {
+      "split": "heldout",
+      "chunker": "naive",
+      "scope": "all-repos",
+      "filter": "source-only",
+      "k": 3,
+      "n": 3,
+      "hit": 3,
+      "fileHit": 3,
+      "hitPercent": 100,
+      "fileHitPercent": 100,
+      "meanCharacters": 1641.6666666666667
+    },
+    {
+      "split": "heldout",
+      "chunker": "naive",
+      "scope": "all-repos",
+      "filter": "source-only",
+      "k": 5,
+      "n": 3,
+      "hit": 3,
+      "fileHit": 3,
+      "hitPercent": 100,
+      "fileHitPercent": 100,
+      "meanCharacters": 2626.3333333333335
+    },
+    {
+      "split": "heldout",
+      "chunker": "ast",
+      "scope": "within-repo",
+      "filter": "all-files",
+      "k": 1,
+      "n": 3,
+      "hit": 0,
+      "fileHit": 0,
+      "hitPercent": 0,
+      "fileHitPercent": 0,
+      "meanCharacters": 118.66666666666667
+    },
+    {
+      "split": "heldout",
+      "chunker": "ast",
+      "scope": "within-repo",
+      "filter": "all-files",
+      "k": 3,
+      "n": 3,
+      "hit": 1,
+      "fileHit": 1,
+      "hitPercent": 33.333333333333336,
+      "fileHitPercent": 33.333333333333336,
+      "meanCharacters": 454.3333333333333
+    },
+    {
+      "split": "heldout",
+      "chunker": "ast",
+      "scope": "within-repo",
+      "filter": "all-files",
+      "k": 5,
+      "n": 3,
+      "hit": 1,
+      "fileHit": 2,
+      "hitPercent": 33.333333333333336,
+      "fileHitPercent": 66.66666666666667,
+      "meanCharacters": 801.6666666666666
+    },
+    {
+      "split": "heldout",
+      "chunker": "ast",
+      "scope": "within-repo",
+      "filter": "source-only",
+      "k": 1,
+      "n": 3,
+      "hit": 1,
+      "fileHit": 2,
+      "hitPercent": 33.333333333333336,
+      "fileHitPercent": 66.66666666666667,
+      "meanCharacters": 199.33333333333334
+    },
+    {
+      "split": "heldout",
+      "chunker": "ast",
+      "scope": "within-repo",
+      "filter": "source-only",
+      "k": 3,
+      "n": 3,
+      "hit": 2,
+      "fileHit": 2,
+      "hitPercent": 66.66666666666667,
+      "fileHitPercent": 66.66666666666667,
+      "meanCharacters": 469.3333333333333
+    },
+    {
+      "split": "heldout",
+      "chunker": "ast",
+      "scope": "within-repo",
+      "filter": "source-only",
+      "k": 5,
+      "n": 3,
+      "hit": 3,
+      "fileHit": 3,
+      "hitPercent": 100,
+      "fileHitPercent": 100,
+      "meanCharacters": 847.3333333333334
+    },
+    {
+      "split": "heldout",
+      "chunker": "ast",
+      "scope": "all-repos",
+      "filter": "all-files",
+      "k": 1,
+      "n": 3,
+      "hit": 0,
+      "fileHit": 0,
+      "hitPercent": 0,
+      "fileHitPercent": 0,
+      "meanCharacters": 118.66666666666667
+    },
+    {
+      "split": "heldout",
+      "chunker": "ast",
+      "scope": "all-repos",
+      "filter": "all-files",
+      "k": 3,
+      "n": 3,
+      "hit": 0,
+      "fileHit": 0,
+      "hitPercent": 0,
+      "fileHitPercent": 0,
+      "meanCharacters": 445
+    },
+    {
+      "split": "heldout",
+      "chunker": "ast",
+      "scope": "all-repos",
+      "filter": "all-files",
+      "k": 5,
+      "n": 3,
+      "hit": 1,
+      "fileHit": 2,
+      "hitPercent": 33.333333333333336,
+      "fileHitPercent": 66.66666666666667,
+      "meanCharacters": 869.6666666666666
+    },
+    {
+      "split": "heldout",
+      "chunker": "ast",
+      "scope": "all-repos",
+      "filter": "source-only",
+      "k": 1,
+      "n": 3,
+      "hit": 0,
+      "fileHit": 1,
+      "hitPercent": 0,
+      "fileHitPercent": 33.333333333333336,
+      "meanCharacters": 212
+    },
+    {
+      "split": "heldout",
+      "chunker": "ast",
+      "scope": "all-repos",
+      "filter": "source-only",
+      "k": 3,
+      "n": 3,
+      "hit": 2,
+      "fileHit": 2,
+      "hitPercent": 66.66666666666667,
+      "fileHitPercent": 66.66666666666667,
+      "meanCharacters": 507
+    },
+    {
+      "split": "heldout",
+      "chunker": "ast",
+      "scope": "all-repos",
+      "filter": "source-only",
+      "k": 5,
+      "n": 3,
+      "hit": 3,
+      "fileHit": 3,
+      "hitPercent": 100,
+      "fileHitPercent": 100,
+      "meanCharacters": 840.3333333333334
+    },
+    {
+      "split": "all",
+      "chunker": "naive",
+      "scope": "within-repo",
+      "filter": "all-files",
+      "k": 1,
+      "n": 12,
+      "hit": 2,
+      "fileHit": 2,
+      "hitPercent": 16.666666666666668,
+      "fileHitPercent": 16.666666666666668,
+      "meanCharacters": 624.4166666666666
+    },
+    {
+      "split": "all",
+      "chunker": "naive",
+      "scope": "within-repo",
+      "filter": "all-files",
+      "k": 3,
+      "n": 12,
+      "hit": 9,
+      "fileHit": 9,
+      "hitPercent": 75,
+      "fileHitPercent": 75,
+      "meanCharacters": 1946.6666666666667
+    },
+    {
+      "split": "all",
+      "chunker": "naive",
+      "scope": "within-repo",
+      "filter": "all-files",
+      "k": 5,
+      "n": 12,
+      "hit": 10,
+      "fileHit": 10,
+      "hitPercent": 83.33333333333333,
+      "fileHitPercent": 83.33333333333333,
+      "meanCharacters": 3251.9166666666665
+    },
+    {
+      "split": "all",
+      "chunker": "naive",
+      "scope": "within-repo",
+      "filter": "source-only",
+      "k": 1,
+      "n": 12,
+      "hit": 9,
+      "fileHit": 9,
+      "hitPercent": 75,
+      "fileHitPercent": 75,
+      "meanCharacters": 610.25
+    },
+    {
+      "split": "all",
+      "chunker": "naive",
+      "scope": "within-repo",
+      "filter": "source-only",
+      "k": 3,
+      "n": 12,
+      "hit": 11,
+      "fileHit": 11,
+      "hitPercent": 91.66666666666667,
+      "fileHitPercent": 91.66666666666667,
+      "meanCharacters": 1629.75
+    },
+    {
+      "split": "all",
+      "chunker": "naive",
+      "scope": "within-repo",
+      "filter": "source-only",
+      "k": 5,
+      "n": 12,
+      "hit": 12,
+      "fileHit": 12,
+      "hitPercent": 100,
+      "fileHitPercent": 100,
+      "meanCharacters": 1749.0833333333333
+    },
+    {
+      "split": "all",
+      "chunker": "naive",
+      "scope": "all-repos",
+      "filter": "all-files",
+      "k": 1,
+      "n": 12,
+      "hit": 2,
+      "fileHit": 2,
+      "hitPercent": 16.666666666666668,
+      "fileHitPercent": 16.666666666666668,
+      "meanCharacters": 615.4166666666666
+    },
+    {
+      "split": "all",
+      "chunker": "naive",
+      "scope": "all-repos",
+      "filter": "all-files",
+      "k": 3,
+      "n": 12,
+      "hit": 7,
+      "fileHit": 7,
+      "hitPercent": 58.333333333333336,
+      "fileHitPercent": 58.333333333333336,
+      "meanCharacters": 1953.3333333333333
+    },
+    {
+      "split": "all",
+      "chunker": "naive",
+      "scope": "all-repos",
+      "filter": "all-files",
+      "k": 5,
+      "n": 12,
+      "hit": 9,
+      "fileHit": 9,
+      "hitPercent": 75,
+      "fileHitPercent": 75,
+      "meanCharacters": 3343
+    },
+    {
+      "split": "all",
+      "chunker": "naive",
+      "scope": "all-repos",
+      "filter": "source-only",
+      "k": 1,
+      "n": 12,
+      "hit": 7,
+      "fileHit": 7,
+      "hitPercent": 58.333333333333336,
+      "fileHitPercent": 58.333333333333336,
+      "meanCharacters": 608
+    },
+    {
+      "split": "all",
+      "chunker": "naive",
+      "scope": "all-repos",
+      "filter": "source-only",
+      "k": 3,
+      "n": 12,
+      "hit": 11,
+      "fileHit": 11,
+      "hitPercent": 91.66666666666667,
+      "fileHitPercent": 91.66666666666667,
+      "meanCharacters": 1750.3333333333333
+    },
+    {
+      "split": "all",
+      "chunker": "naive",
+      "scope": "all-repos",
+      "filter": "source-only",
+      "k": 5,
+      "n": 12,
+      "hit": 11,
+      "fileHit": 11,
+      "hitPercent": 91.66666666666667,
+      "fileHitPercent": 91.66666666666667,
+      "meanCharacters": 2818.6666666666665
+    },
+    {
+      "split": "all",
+      "chunker": "ast",
+      "scope": "within-repo",
+      "filter": "all-files",
+      "k": 1,
+      "n": 12,
+      "hit": 2,
+      "fileHit": 3,
+      "hitPercent": 16.666666666666668,
+      "fileHitPercent": 25,
+      "meanCharacters": 142.66666666666666
+    },
+    {
+      "split": "all",
+      "chunker": "ast",
+      "scope": "within-repo",
+      "filter": "all-files",
+      "k": 3,
+      "n": 12,
+      "hit": 7,
+      "fileHit": 7,
+      "hitPercent": 58.333333333333336,
+      "fileHitPercent": 58.333333333333336,
+      "meanCharacters": 515.8333333333334
+    },
+    {
+      "split": "all",
+      "chunker": "ast",
+      "scope": "within-repo",
+      "filter": "all-files",
+      "k": 5,
+      "n": 12,
+      "hit": 7,
+      "fileHit": 8,
+      "hitPercent": 58.333333333333336,
+      "fileHitPercent": 66.66666666666667,
+      "meanCharacters": 835.0833333333334
+    },
+    {
+      "split": "all",
+      "chunker": "ast",
+      "scope": "within-repo",
+      "filter": "source-only",
+      "k": 1,
+      "n": 12,
+      "hit": 5,
+      "fileHit": 8,
+      "hitPercent": 41.666666666666664,
+      "fileHitPercent": 66.66666666666667,
+      "meanCharacters": 188.08333333333334
+    },
+    {
+      "split": "all",
+      "chunker": "ast",
+      "scope": "within-repo",
+      "filter": "source-only",
+      "k": 3,
+      "n": 12,
+      "hit": 8,
+      "fileHit": 9,
+      "hitPercent": 66.66666666666667,
+      "fileHitPercent": 75,
+      "meanCharacters": 541.6666666666666
+    },
+    {
+      "split": "all",
+      "chunker": "ast",
+      "scope": "within-repo",
+      "filter": "source-only",
+      "k": 5,
+      "n": 12,
+      "hit": 11,
+      "fileHit": 11,
+      "hitPercent": 91.66666666666667,
+      "fileHitPercent": 91.66666666666667,
+      "meanCharacters": 869.9166666666666
+    },
+    {
+      "split": "all",
+      "chunker": "ast",
+      "scope": "all-repos",
+      "filter": "all-files",
+      "k": 1,
+      "n": 12,
+      "hit": 2,
+      "fileHit": 3,
+      "hitPercent": 16.666666666666668,
+      "fileHitPercent": 25,
+      "meanCharacters": 142.66666666666666
+    },
+    {
+      "split": "all",
+      "chunker": "ast",
+      "scope": "all-repos",
+      "filter": "all-files",
+      "k": 3,
+      "n": 12,
+      "hit": 6,
+      "fileHit": 6,
+      "hitPercent": 50,
+      "fileHitPercent": 50,
+      "meanCharacters": 513.5
+    },
+    {
+      "split": "all",
+      "chunker": "ast",
+      "scope": "all-repos",
+      "filter": "all-files",
+      "k": 5,
+      "n": 12,
+      "hit": 7,
+      "fileHit": 8,
+      "hitPercent": 58.333333333333336,
+      "fileHitPercent": 66.66666666666667,
+      "meanCharacters": 846.75
+    },
+    {
+      "split": "all",
+      "chunker": "ast",
+      "scope": "all-repos",
+      "filter": "source-only",
+      "k": 1,
+      "n": 12,
+      "hit": 4,
+      "fileHit": 7,
+      "hitPercent": 33.333333333333336,
+      "fileHitPercent": 58.333333333333336,
+      "meanCharacters": 191.25
+    },
+    {
+      "split": "all",
+      "chunker": "ast",
+      "scope": "all-repos",
+      "filter": "source-only",
+      "k": 3,
+      "n": 12,
+      "hit": 8,
+      "fileHit": 9,
+      "hitPercent": 66.66666666666667,
+      "fileHitPercent": 75,
+      "meanCharacters": 542
+    },
+    {
+      "split": "all",
+      "chunker": "ast",
+      "scope": "all-repos",
+      "filter": "source-only",
+      "k": 5,
+      "n": 12,
+      "hit": 9,
+      "fileHit": 10,
+      "hitPercent": 75,
+      "fileHitPercent": 83.33333333333333,
+      "meanCharacters": 870
+    }
+  ],
+  "details": [
+    {
+      "taskId": "py-001-pagination",
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "within-repo",
+      "filter": "all-files",
+      "firstHitRank": 2,
+      "firstHitDistance": 0.6400131797782511,
+      "top": {
+        "repo": "py-001-pagination",
+        "path": "tests/test_pagination.py",
+        "symbol": null,
+        "startLine": 37,
+        "endLine": 50
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 390
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 2642
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 2642
+        }
+      ]
+    },
+    {
+      "taskId": "py-001-pagination",
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "within-repo",
+      "filter": "source-only",
+      "firstHitRank": 1,
+      "firstHitDistance": 0.6400131797782511,
+      "top": {
+        "repo": "py-001-pagination",
+        "path": "src/pagination.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 35
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": true,
+          "fileHit": true,
+          "characters": 1062
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 1062
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 1062
+        }
+      ]
+    },
+    {
+      "taskId": "py-001-pagination",
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "all-repos",
+      "filter": "all-files",
+      "firstHitRank": 2,
+      "firstHitDistance": 0.6400131797782511,
+      "top": {
+        "repo": "py-001-pagination",
+        "path": "tests/test_pagination.py",
+        "symbol": null,
+        "startLine": 37,
+        "endLine": 50
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 390
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 2642
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 3492
+        }
+      ]
+    },
+    {
+      "taskId": "py-001-pagination",
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "all-repos",
+      "filter": "source-only",
+      "firstHitRank": 1,
+      "firstHitDistance": 0.6400131797782511,
+      "top": {
+        "repo": "py-001-pagination",
+        "path": "src/pagination.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 35
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": true,
+          "fileHit": true,
+          "characters": 1062
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 2447
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 3499
+        }
+      ]
+    },
+    {
+      "taskId": "py-001-pagination",
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "within-repo",
+      "filter": "all-files",
+      "firstHitRank": 2,
+      "firstHitDistance": 0.5915518944530369,
+      "top": {
+        "repo": "py-001-pagination",
+        "path": "src/pagination.py",
+        "symbol": "has_next_page",
+        "startLine": 24,
+        "endLine": 26
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": true,
+          "characters": 145
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 721
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 1150
+        }
+      ]
+    },
+    {
+      "taskId": "py-001-pagination",
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "within-repo",
+      "filter": "source-only",
+      "firstHitRank": 2,
+      "firstHitDistance": 0.5915518944530369,
+      "top": {
+        "repo": "py-001-pagination",
+        "path": "src/pagination.py",
+        "symbol": "has_next_page",
+        "startLine": 24,
+        "endLine": 26
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": true,
+          "characters": 145
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 721
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 1052
+        }
+      ]
+    },
+    {
+      "taskId": "py-001-pagination",
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "all-repos",
+      "filter": "all-files",
+      "firstHitRank": 2,
+      "firstHitDistance": 0.5915518944530369,
+      "top": {
+        "repo": "py-001-pagination",
+        "path": "src/pagination.py",
+        "symbol": "has_next_page",
+        "startLine": 24,
+        "endLine": 26
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": true,
+          "characters": 145
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 721
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 1150
+        }
+      ]
+    },
+    {
+      "taskId": "py-001-pagination",
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "all-repos",
+      "filter": "source-only",
+      "firstHitRank": 2,
+      "firstHitDistance": 0.5915518944530369,
+      "top": {
+        "repo": "py-001-pagination",
+        "path": "src/pagination.py",
+        "symbol": "has_next_page",
+        "startLine": 24,
+        "endLine": 26
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": true,
+          "characters": 145
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 721
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 1030
+        }
+      ]
+    },
+    {
+      "taskId": "py-002-config-defaults",
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "within-repo",
+      "filter": "all-files",
+      "firstHitRank": 7,
+      "firstHitDistance": 0.9861407250976129,
+      "top": {
+        "repo": "py-002-config-defaults",
+        "path": "src/defaults.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 9
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 145
+        },
+        {
+          "k": 3,
+          "hit": false,
+          "fileHit": false,
+          "characters": 721
+        },
+        {
+          "k": 5,
+          "hit": false,
+          "fileHit": false,
+          "characters": 2550
+        }
+      ]
+    },
+    {
+      "taskId": "py-002-config-defaults",
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "within-repo",
+      "filter": "source-only",
+      "firstHitRank": 5,
+      "firstHitDistance": 0.9861407250976129,
+      "top": {
+        "repo": "py-002-config-defaults",
+        "path": "src/defaults.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 9
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 145
+        },
+        {
+          "k": 3,
+          "hit": false,
+          "fileHit": false,
+          "characters": 721
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 2007
+        }
+      ]
+    },
+    {
+      "taskId": "py-002-config-defaults",
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "all-repos",
+      "filter": "all-files",
+      "firstHitRank": 23,
+      "firstHitDistance": 0.9861407250976129,
+      "top": {
+        "repo": "py-002-config-defaults",
+        "path": "src/defaults.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 9
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 145
+        },
+        {
+          "k": 3,
+          "hit": false,
+          "fileHit": false,
+          "characters": 721
+        },
+        {
+          "k": 5,
+          "hit": false,
+          "fileHit": false,
+          "characters": 2550
+        }
+      ]
+    },
+    {
+      "taskId": "py-002-config-defaults",
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "all-repos",
+      "filter": "source-only",
+      "firstHitRank": 9,
+      "firstHitDistance": 0.9861407250976129,
+      "top": {
+        "repo": "py-002-config-defaults",
+        "path": "src/defaults.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 9
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 145
+        },
+        {
+          "k": 3,
+          "hit": false,
+          "fileHit": false,
+          "characters": 721
+        },
+        {
+          "k": 5,
+          "hit": false,
+          "fileHit": false,
+          "characters": 1710
+        }
+      ]
+    },
+    {
+      "taskId": "py-002-config-defaults",
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "within-repo",
+      "filter": "all-files",
+      "firstHitRank": 13,
+      "firstHitDistance": 0.9776505346327055,
+      "top": {
+        "repo": "py-002-config-defaults",
+        "path": "tests/test_config.py",
+        "symbol": "test_zero_retries_is_kept",
+        "startLine": 65,
+        "endLine": 66
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 84
+        },
+        {
+          "k": 3,
+          "hit": false,
+          "fileHit": false,
+          "characters": 595
+        },
+        {
+          "k": 5,
+          "hit": false,
+          "fileHit": false,
+          "characters": 858
+        }
+      ]
+    },
+    {
+      "taskId": "py-002-config-defaults",
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "within-repo",
+      "filter": "source-only",
+      "firstHitRank": 5,
+      "firstHitDistance": 0.9776505346327055,
+      "top": {
+        "repo": "py-002-config-defaults",
+        "path": "src/models.py",
+        "symbol": "Config",
+        "startLine": 4,
+        "endLine": 10
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 115
+        },
+        {
+          "k": 3,
+          "hit": false,
+          "fileHit": false,
+          "characters": 656
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 1372
+        }
+      ]
+    },
+    {
+      "taskId": "py-002-config-defaults",
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "all-repos",
+      "filter": "all-files",
+      "firstHitRank": null,
+      "firstHitDistance": null,
+      "top": {
+        "repo": "py-002-config-defaults",
+        "path": "tests/test_config.py",
+        "symbol": "test_zero_retries_is_kept",
+        "startLine": 65,
+        "endLine": 66
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 84
+        },
+        {
+          "k": 3,
+          "hit": false,
+          "fileHit": false,
+          "characters": 595
+        },
+        {
+          "k": 5,
+          "hit": false,
+          "fileHit": false,
+          "characters": 858
+        }
+      ]
+    },
+    {
+      "taskId": "py-002-config-defaults",
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "all-repos",
+      "filter": "source-only",
+      "firstHitRank": null,
+      "firstHitDistance": null,
+      "top": {
+        "repo": "py-002-config-defaults",
+        "path": "src/models.py",
+        "symbol": "Config",
+        "startLine": 4,
+        "endLine": 10
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 115
+        },
+        {
+          "k": 3,
+          "hit": false,
+          "fileHit": false,
+          "characters": 656
+        },
+        {
+          "k": 5,
+          "hit": false,
+          "fileHit": false,
+          "characters": 1247
+        }
+      ]
+    },
+    {
+      "taskId": "py-003-null-email",
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "within-repo",
+      "filter": "all-files",
+      "firstHitRank": 2,
+      "firstHitDistance": 0.6423468420091953,
+      "top": {
+        "repo": "py-003-null-email",
+        "path": "tests/test_cleaning.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 46
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 1194
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 2569
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 4038
+        }
+      ]
+    },
+    {
+      "taskId": "py-003-null-email",
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "within-repo",
+      "filter": "source-only",
+      "firstHitRank": 1,
+      "firstHitDistance": 0.6423468420091953,
+      "top": {
+        "repo": "py-003-null-email",
+        "path": "src/text.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 13
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": true,
+          "fileHit": true,
+          "characters": 367
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 1805
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 1805
+        }
+      ]
+    },
+    {
+      "taskId": "py-003-null-email",
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "all-repos",
+      "filter": "all-files",
+      "firstHitRank": 2,
+      "firstHitDistance": 0.6423468420091953,
+      "top": {
+        "repo": "py-003-null-email",
+        "path": "tests/test_cleaning.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 46
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 1194
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 2569
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 3980
+        }
+      ]
+    },
+    {
+      "taskId": "py-003-null-email",
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "all-repos",
+      "filter": "source-only",
+      "firstHitRank": 1,
+      "firstHitDistance": 0.6423468420091953,
+      "top": {
+        "repo": "py-003-null-email",
+        "path": "src/text.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 13
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": true,
+          "fileHit": true,
+          "characters": 367
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 1747
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 2932
+        }
+      ]
+    },
+    {
+      "taskId": "py-003-null-email",
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "within-repo",
+      "filter": "all-files",
+      "firstHitRank": 14,
+      "firstHitDistance": 0.7930032210342343,
+      "top": {
+        "repo": "py-003-null-email",
+        "path": "tests/test_cleaning.py",
+        "symbol": "test_null_email_is_blank",
+        "startLine": 68,
+        "endLine": 71
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 143
+        },
+        {
+          "k": 3,
+          "hit": false,
+          "fileHit": false,
+          "characters": 456
+        },
+        {
+          "k": 5,
+          "hit": false,
+          "fileHit": false,
+          "characters": 920
+        }
+      ]
+    },
+    {
+      "taskId": "py-003-null-email",
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "within-repo",
+      "filter": "source-only",
+      "firstHitRank": 5,
+      "firstHitDistance": 0.7930032210342343,
+      "top": {
+        "repo": "py-003-null-email",
+        "path": "src/records.py",
+        "symbol": "clean_record",
+        "startLine": 10,
+        "endLine": 15
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 285
+        },
+        {
+          "k": 3,
+          "hit": false,
+          "fileHit": true,
+          "characters": 680
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 923
+        }
+      ]
+    },
+    {
+      "taskId": "py-003-null-email",
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "all-repos",
+      "filter": "all-files",
+      "firstHitRank": 23,
+      "firstHitDistance": 0.7930032210342343,
+      "top": {
+        "repo": "py-003-null-email",
+        "path": "tests/test_cleaning.py",
+        "symbol": "test_null_email_is_blank",
+        "startLine": 68,
+        "endLine": 71
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 143
+        },
+        {
+          "k": 3,
+          "hit": false,
+          "fileHit": false,
+          "characters": 456
+        },
+        {
+          "k": 5,
+          "hit": false,
+          "fileHit": false,
+          "characters": 920
+        }
+      ]
+    },
+    {
+      "taskId": "py-003-null-email",
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "all-repos",
+      "filter": "source-only",
+      "firstHitRank": 9,
+      "firstHitDistance": 0.7930032210342343,
+      "top": {
+        "repo": "py-003-null-email",
+        "path": "src/records.py",
+        "symbol": "clean_record",
+        "startLine": 10,
+        "endLine": 15
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 285
+        },
+        {
+          "k": 3,
+          "hit": false,
+          "fileHit": true,
+          "characters": 680
+        },
+        {
+          "k": 5,
+          "hit": false,
+          "fileHit": true,
+          "characters": 962
+        }
+      ]
+    },
+    {
+      "taskId": "py-004-adjacent-slots",
+      "split": "heldout",
+      "chunker": "naive",
+      "scope": "within-repo",
+      "filter": "all-files",
+      "firstHitRank": 6,
+      "firstHitDistance": 0.8119029383572582,
+      "top": {
+        "repo": "py-004-adjacent-slots",
+        "path": "src/scheduler.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 37
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 1122
+        },
+        {
+          "k": 3,
+          "hit": false,
+          "fileHit": false,
+          "characters": 2816
+        },
+        {
+          "k": 5,
+          "hit": false,
+          "fileHit": false,
+          "characters": 4059
+        }
+      ]
+    },
+    {
+      "taskId": "py-004-adjacent-slots",
+      "split": "heldout",
+      "chunker": "naive",
+      "scope": "within-repo",
+      "filter": "source-only",
+      "firstHitRank": 3,
+      "firstHitDistance": 0.8119029383572582,
+      "top": {
+        "repo": "py-004-adjacent-slots",
+        "path": "src/scheduler.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 37
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 1122
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 1887
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 1887
+        }
+      ]
+    },
+    {
+      "taskId": "py-004-adjacent-slots",
+      "split": "heldout",
+      "chunker": "naive",
+      "scope": "all-repos",
+      "filter": "all-files",
+      "firstHitRank": 6,
+      "firstHitDistance": 0.8119029383572582,
+      "top": {
+        "repo": "py-004-adjacent-slots",
+        "path": "src/scheduler.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 37
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 1122
+        },
+        {
+          "k": 3,
+          "hit": false,
+          "fileHit": false,
+          "characters": 2816
+        },
+        {
+          "k": 5,
+          "hit": false,
+          "fileHit": false,
+          "characters": 4059
+        }
+      ]
+    },
+    {
+      "taskId": "py-004-adjacent-slots",
+      "split": "heldout",
+      "chunker": "naive",
+      "scope": "all-repos",
+      "filter": "source-only",
+      "firstHitRank": 3,
+      "firstHitDistance": 0.8119029383572582,
+      "top": {
+        "repo": "py-004-adjacent-slots",
+        "path": "src/scheduler.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 37
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 1122
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 1887
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 2684
+        }
+      ]
+    },
+    {
+      "taskId": "py-004-adjacent-slots",
+      "split": "heldout",
+      "chunker": "ast",
+      "scope": "within-repo",
+      "filter": "all-files",
+      "firstHitRank": 11,
+      "firstHitDistance": 0.7339867394538862,
+      "top": {
+        "repo": "py-004-adjacent-slots",
+        "path": "src/scheduler.py",
+        "symbol": "Scheduler.conflicts",
+        "startLine": 8,
+        "endLine": 9
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 131
+        },
+        {
+          "k": 3,
+          "hit": false,
+          "fileHit": false,
+          "characters": 629
+        },
+        {
+          "k": 5,
+          "hit": false,
+          "fileHit": false,
+          "characters": 1072
+        }
+      ]
+    },
+    {
+      "taskId": "py-004-adjacent-slots",
+      "split": "heldout",
+      "chunker": "ast",
+      "scope": "within-repo",
+      "filter": "source-only",
+      "firstHitRank": 5,
+      "firstHitDistance": 0.7339867394538862,
+      "top": {
+        "repo": "py-004-adjacent-slots",
+        "path": "src/scheduler.py",
+        "symbol": "Scheduler.conflicts",
+        "startLine": 8,
+        "endLine": 9
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 131
+        },
+        {
+          "k": 3,
+          "hit": false,
+          "fileHit": false,
+          "characters": 448
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 1087
+        }
+      ]
+    },
+    {
+      "taskId": "py-004-adjacent-slots",
+      "split": "heldout",
+      "chunker": "ast",
+      "scope": "all-repos",
+      "filter": "all-files",
+      "firstHitRank": 11,
+      "firstHitDistance": 0.7339867394538862,
+      "top": {
+        "repo": "py-004-adjacent-slots",
+        "path": "src/scheduler.py",
+        "symbol": "Scheduler.conflicts",
+        "startLine": 8,
+        "endLine": 9
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 131
+        },
+        {
+          "k": 3,
+          "hit": false,
+          "fileHit": false,
+          "characters": 629
+        },
+        {
+          "k": 5,
+          "hit": false,
+          "fileHit": false,
+          "characters": 1072
+        }
+      ]
+    },
+    {
+      "taskId": "py-004-adjacent-slots",
+      "split": "heldout",
+      "chunker": "ast",
+      "scope": "all-repos",
+      "filter": "source-only",
+      "firstHitRank": 5,
+      "firstHitDistance": 0.7339867394538862,
+      "top": {
+        "repo": "py-004-adjacent-slots",
+        "path": "src/scheduler.py",
+        "symbol": "Scheduler.conflicts",
+        "startLine": 8,
+        "endLine": 9
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 131
+        },
+        {
+          "k": 3,
+          "hit": false,
+          "fileHit": false,
+          "characters": 448
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 1087
+        }
+      ]
+    },
+    {
+      "taskId": "py-005-shared-default",
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "within-repo",
+      "filter": "all-files",
+      "firstHitRank": 1,
+      "firstHitDistance": 0.5520573792389147,
+      "top": {
+        "repo": "py-005-shared-default",
+        "path": "src/notes.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 32
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": true,
+          "fileHit": true,
+          "characters": 499
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 2146
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 3656
+        }
+      ]
+    },
+    {
+      "taskId": "py-005-shared-default",
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "within-repo",
+      "filter": "source-only",
+      "firstHitRank": 1,
+      "firstHitDistance": 0.5520573792389147,
+      "top": {
+        "repo": "py-005-shared-default",
+        "path": "src/notes.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 32
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": true,
+          "fileHit": true,
+          "characters": 499
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 2009
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 2009
+        }
+      ]
+    },
+    {
+      "taskId": "py-005-shared-default",
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "all-repos",
+      "filter": "all-files",
+      "firstHitRank": 1,
+      "firstHitDistance": 0.5520573792389147,
+      "top": {
+        "repo": "py-005-shared-default",
+        "path": "src/notes.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 32
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": true,
+          "fileHit": true,
+          "characters": 499
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 2146
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 3656
+        }
+      ]
+    },
+    {
+      "taskId": "py-005-shared-default",
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "all-repos",
+      "filter": "source-only",
+      "firstHitRank": 1,
+      "firstHitDistance": 0.5520573792389147,
+      "top": {
+        "repo": "py-005-shared-default",
+        "path": "src/notes.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 32
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": true,
+          "fileHit": true,
+          "characters": 499
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 2009
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 3425
+        }
+      ]
+    },
+    {
+      "taskId": "py-005-shared-default",
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "within-repo",
+      "filter": "all-files",
+      "firstHitRank": 1,
+      "firstHitDistance": 0.5210272409368512,
+      "top": {
+        "repo": "py-005-shared-default",
+        "path": "src/notes.py",
+        "symbol": "add_note",
+        "startLine": 25,
+        "endLine": 32
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": true,
+          "fileHit": true,
+          "characters": 147
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 359
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 614
+        }
+      ]
+    },
+    {
+      "taskId": "py-005-shared-default",
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "within-repo",
+      "filter": "source-only",
+      "firstHitRank": 1,
+      "firstHitDistance": 0.5210272409368512,
+      "top": {
+        "repo": "py-005-shared-default",
+        "path": "src/notes.py",
+        "symbol": "add_note",
+        "startLine": 25,
+        "endLine": 32
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": true,
+          "fileHit": true,
+          "characters": 147
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 309
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 496
+        }
+      ]
+    },
+    {
+      "taskId": "py-005-shared-default",
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "all-repos",
+      "filter": "all-files",
+      "firstHitRank": 1,
+      "firstHitDistance": 0.5210272409368512,
+      "top": {
+        "repo": "py-005-shared-default",
+        "path": "src/notes.py",
+        "symbol": "add_note",
+        "startLine": 25,
+        "endLine": 32
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": true,
+          "fileHit": true,
+          "characters": 147
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 359
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 614
+        }
+      ]
+    },
+    {
+      "taskId": "py-005-shared-default",
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "all-repos",
+      "filter": "source-only",
+      "firstHitRank": 1,
+      "firstHitDistance": 0.5210272409368512,
+      "top": {
+        "repo": "py-005-shared-default",
+        "path": "src/notes.py",
+        "symbol": "add_note",
+        "startLine": 25,
+        "endLine": 32
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": true,
+          "fileHit": true,
+          "characters": 147
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 309
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 496
+        }
+      ]
+    },
+    {
+      "taskId": "py-006-tie-order",
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "within-repo",
+      "filter": "all-files",
+      "firstHitRank": 1,
+      "firstHitDistance": 0.45104228397825197,
+      "top": {
+        "repo": "py-006-tie-order",
+        "path": "src/scores.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 30
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": true,
+          "fileHit": true,
+          "characters": 592
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 1848
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 3439
+        }
+      ]
+    },
+    {
+      "taskId": "py-006-tie-order",
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "within-repo",
+      "filter": "source-only",
+      "firstHitRank": 1,
+      "firstHitDistance": 0.45104228397825197,
+      "top": {
+        "repo": "py-006-tie-order",
+        "path": "src/scores.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 30
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": true,
+          "fileHit": true,
+          "characters": 592
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 1913
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 1913
+        }
+      ]
+    },
+    {
+      "taskId": "py-006-tie-order",
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "all-repos",
+      "filter": "all-files",
+      "firstHitRank": 1,
+      "firstHitDistance": 0.45104228397825197,
+      "top": {
+        "repo": "py-006-tie-order",
+        "path": "src/scores.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 30
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": true,
+          "fileHit": true,
+          "characters": 592
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 1848
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 3439
+        }
+      ]
+    },
+    {
+      "taskId": "py-006-tie-order",
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "all-repos",
+      "filter": "source-only",
+      "firstHitRank": 1,
+      "firstHitDistance": 0.45104228397825197,
+      "top": {
+        "repo": "py-006-tie-order",
+        "path": "src/scores.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 30
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": true,
+          "fileHit": true,
+          "characters": 592
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 1913
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 3120
+        }
+      ]
+    },
+    {
+      "taskId": "py-006-tie-order",
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "within-repo",
+      "filter": "all-files",
+      "firstHitRank": 1,
+      "firstHitDistance": 0.3987010483618759,
+      "top": {
+        "repo": "py-006-tie-order",
+        "path": "src/scores.py",
+        "symbol": "rank_players",
+        "startLine": 13,
+        "endLine": 18
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": true,
+          "fileHit": true,
+          "characters": 170
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 480
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 733
+        }
+      ]
+    },
+    {
+      "taskId": "py-006-tie-order",
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "within-repo",
+      "filter": "source-only",
+      "firstHitRank": 1,
+      "firstHitDistance": 0.3987010483618759,
+      "top": {
+        "repo": "py-006-tie-order",
+        "path": "src/scores.py",
+        "symbol": "rank_players",
+        "startLine": 13,
+        "endLine": 18
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": true,
+          "fileHit": true,
+          "characters": 170
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 423
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 936
+        }
+      ]
+    },
+    {
+      "taskId": "py-006-tie-order",
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "all-repos",
+      "filter": "all-files",
+      "firstHitRank": 1,
+      "firstHitDistance": 0.3987010483618759,
+      "top": {
+        "repo": "py-006-tie-order",
+        "path": "src/scores.py",
+        "symbol": "rank_players",
+        "startLine": 13,
+        "endLine": 18
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": true,
+          "fileHit": true,
+          "characters": 170
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 480
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 733
+        }
+      ]
+    },
+    {
+      "taskId": "py-006-tie-order",
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "all-repos",
+      "filter": "source-only",
+      "firstHitRank": 1,
+      "firstHitDistance": 0.3987010483618759,
+      "top": {
+        "repo": "py-006-tie-order",
+        "path": "src/scores.py",
+        "symbol": "rank_players",
+        "startLine": 13,
+        "endLine": 18
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": true,
+          "fileHit": true,
+          "characters": 170
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 423
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 936
+        }
+      ]
+    },
+    {
+      "taskId": "py-007-username-regex",
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "within-repo",
+      "filter": "all-files",
+      "firstHitRank": 4,
+      "firstHitDistance": 0.6605887588159364,
+      "top": {
+        "repo": "py-007-username-regex",
+        "path": "tests/test_forms.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 23
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 562
+        },
+        {
+          "k": 3,
+          "hit": false,
+          "fileHit": false,
+          "characters": 1917
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 3165
+        }
+      ]
+    },
+    {
+      "taskId": "py-007-username-regex",
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "within-repo",
+      "filter": "source-only",
+      "firstHitRank": 3,
+      "firstHitDistance": 0.6605887588159364,
+      "top": {
+        "repo": "py-007-username-regex",
+        "path": "src/validators.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 35
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 686
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 1727
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 1727
+        }
+      ]
+    },
+    {
+      "taskId": "py-007-username-regex",
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "all-repos",
+      "filter": "all-files",
+      "firstHitRank": 4,
+      "firstHitDistance": 0.6605887588159364,
+      "top": {
+        "repo": "py-007-username-regex",
+        "path": "tests/test_forms.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 23
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 562
+        },
+        {
+          "k": 3,
+          "hit": false,
+          "fileHit": false,
+          "characters": 1917
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 3165
+        }
+      ]
+    },
+    {
+      "taskId": "py-007-username-regex",
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "all-repos",
+      "filter": "source-only",
+      "firstHitRank": 3,
+      "firstHitDistance": 0.6605887588159364,
+      "top": {
+        "repo": "py-007-username-regex",
+        "path": "src/validators.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 35
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 686
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 1727
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 2240
+        }
+      ]
+    },
+    {
+      "taskId": "py-007-username-regex",
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "within-repo",
+      "filter": "all-files",
+      "firstHitRank": 9,
+      "firstHitDistance": 0.6425839023442088,
+      "top": {
+        "repo": "py-007-username-regex",
+        "path": "tests/test_validators.py",
+        "symbol": "test_username_with_trailing_text_is_rejected",
+        "startLine": 17,
+        "endLine": 19
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 154
+        },
+        {
+          "k": 3,
+          "hit": false,
+          "fileHit": false,
+          "characters": 840
+        },
+        {
+          "k": 5,
+          "hit": false,
+          "fileHit": false,
+          "characters": 1126
+        }
+      ]
+    },
+    {
+      "taskId": "py-007-username-regex",
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "within-repo",
+      "filter": "source-only",
+      "firstHitRank": 6,
+      "firstHitDistance": 0.6425839023442088,
+      "top": {
+        "repo": "py-007-username-regex",
+        "path": "src/validators.py",
+        "symbol": "validate_signup",
+        "startLine": 25,
+        "endLine": 35
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 259
+        },
+        {
+          "k": 3,
+          "hit": false,
+          "fileHit": false,
+          "characters": 747
+        },
+        {
+          "k": 5,
+          "hit": false,
+          "fileHit": false,
+          "characters": 956
+        }
+      ]
+    },
+    {
+      "taskId": "py-007-username-regex",
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "all-repos",
+      "filter": "all-files",
+      "firstHitRank": 9,
+      "firstHitDistance": 0.6425839023442088,
+      "top": {
+        "repo": "py-007-username-regex",
+        "path": "tests/test_validators.py",
+        "symbol": "test_username_with_trailing_text_is_rejected",
+        "startLine": 17,
+        "endLine": 19
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 154
+        },
+        {
+          "k": 3,
+          "hit": false,
+          "fileHit": false,
+          "characters": 840
+        },
+        {
+          "k": 5,
+          "hit": false,
+          "fileHit": false,
+          "characters": 1126
+        }
+      ]
+    },
+    {
+      "taskId": "py-007-username-regex",
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "all-repos",
+      "filter": "source-only",
+      "firstHitRank": 6,
+      "firstHitDistance": 0.6425839023442088,
+      "top": {
+        "repo": "py-007-username-regex",
+        "path": "src/validators.py",
+        "symbol": "validate_signup",
+        "startLine": 25,
+        "endLine": 35
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 259
+        },
+        {
+          "k": 3,
+          "hit": false,
+          "fileHit": false,
+          "characters": 747
+        },
+        {
+          "k": 5,
+          "hit": false,
+          "fileHit": false,
+          "characters": 956
+        }
+      ]
+    },
+    {
+      "taskId": "py-008-discount-mutation",
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "within-repo",
+      "filter": "all-files",
+      "firstHitRank": 2,
+      "firstHitDistance": 0.6050002817809819,
+      "top": {
+        "repo": "py-008-discount-mutation",
+        "path": "tests/test_pricing.py",
+        "symbol": null,
+        "startLine": 37,
+        "endLine": 59
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 641
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 1822
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 3685
+        }
+      ]
+    },
+    {
+      "taskId": "py-008-discount-mutation",
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "within-repo",
+      "filter": "source-only",
+      "firstHitRank": 1,
+      "firstHitDistance": 0.6050002817809819,
+      "top": {
+        "repo": "py-008-discount-mutation",
+        "path": "src/pricing.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 24
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": true,
+          "fileHit": true,
+          "characters": 633
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 2049
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 2049
+        }
+      ]
+    },
+    {
+      "taskId": "py-008-discount-mutation",
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "all-repos",
+      "filter": "all-files",
+      "firstHitRank": 2,
+      "firstHitDistance": 0.6050002817809819,
+      "top": {
+        "repo": "py-008-discount-mutation",
+        "path": "tests/test_pricing.py",
+        "symbol": null,
+        "startLine": 37,
+        "endLine": 59
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 641
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 1822
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 3685
+        }
+      ]
+    },
+    {
+      "taskId": "py-008-discount-mutation",
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "all-repos",
+      "filter": "source-only",
+      "firstHitRank": 1,
+      "firstHitDistance": 0.6050002817809819,
+      "top": {
+        "repo": "py-008-discount-mutation",
+        "path": "src/pricing.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 24
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": true,
+          "fileHit": true,
+          "characters": 633
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 2049
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 3225
+        }
+      ]
+    },
+    {
+      "taskId": "py-008-discount-mutation",
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "within-repo",
+      "filter": "all-files",
+      "firstHitRank": 2,
+      "firstHitDistance": 0.5853539996072983,
+      "top": {
+        "repo": "py-008-discount-mutation",
+        "path": "tests/test_pricing.py",
+        "symbol": "test_discount_does_not_change_the_original_order",
+        "startLine": 47,
+        "endLine": 59
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 327
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 720
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 923
+        }
+      ]
+    },
+    {
+      "taskId": "py-008-discount-mutation",
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "within-repo",
+      "filter": "source-only",
+      "firstHitRank": 1,
+      "firstHitDistance": 0.5853539996072983,
+      "top": {
+        "repo": "py-008-discount-mutation",
+        "path": "src/pricing.py",
+        "symbol": "apply_discount",
+        "startLine": 11,
+        "endLine": 17
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": true,
+          "fileHit": true,
+          "characters": 298
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 597
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 795
+        }
+      ]
+    },
+    {
+      "taskId": "py-008-discount-mutation",
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "all-repos",
+      "filter": "all-files",
+      "firstHitRank": 2,
+      "firstHitDistance": 0.5853539996072983,
+      "top": {
+        "repo": "py-008-discount-mutation",
+        "path": "tests/test_pricing.py",
+        "symbol": "test_discount_does_not_change_the_original_order",
+        "startLine": 47,
+        "endLine": 59
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 327
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 720
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 923
+        }
+      ]
+    },
+    {
+      "taskId": "py-008-discount-mutation",
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "all-repos",
+      "filter": "source-only",
+      "firstHitRank": 1,
+      "firstHitDistance": 0.5853539996072983,
+      "top": {
+        "repo": "py-008-discount-mutation",
+        "path": "src/pricing.py",
+        "symbol": "apply_discount",
+        "startLine": 11,
+        "endLine": 17
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": true,
+          "fileHit": true,
+          "characters": 298
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 597
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 795
+        }
+      ]
+    },
+    {
+      "taskId": "py-009-average-division",
+      "split": "heldout",
+      "chunker": "naive",
+      "scope": "within-repo",
+      "filter": "all-files",
+      "firstHitRank": 2,
+      "firstHitDistance": 0.6468085873634506,
+      "top": {
+        "repo": "py-009-average-division",
+        "path": "tests/test_grades.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 28
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 547
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 1754
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 3300
+        }
+      ]
+    },
+    {
+      "taskId": "py-009-average-division",
+      "split": "heldout",
+      "chunker": "naive",
+      "scope": "within-repo",
+      "filter": "source-only",
+      "firstHitRank": 1,
+      "firstHitDistance": 0.6468085873634506,
+      "top": {
+        "repo": "py-009-average-division",
+        "path": "src/grades.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 20
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": true,
+          "fileHit": true,
+          "characters": 363
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 1739
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 1739
+        }
+      ]
+    },
+    {
+      "taskId": "py-009-average-division",
+      "split": "heldout",
+      "chunker": "naive",
+      "scope": "all-repos",
+      "filter": "all-files",
+      "firstHitRank": 4,
+      "firstHitDistance": 0.6468085873634506,
+      "top": {
+        "repo": "py-009-average-division",
+        "path": "tests/test_grades.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 28
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 547
+        },
+        {
+          "k": 3,
+          "hit": false,
+          "fileHit": false,
+          "characters": 1619
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 2826
+        }
+      ]
+    },
+    {
+      "taskId": "py-009-average-division",
+      "split": "heldout",
+      "chunker": "naive",
+      "scope": "all-repos",
+      "filter": "source-only",
+      "firstHitRank": 2,
+      "firstHitDistance": 0.6468085873634506,
+      "top": {
+        "repo": "py-006-tie-order",
+        "path": "src/stats.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 28
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 401
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 1608
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 2646
+        }
+      ]
+    },
+    {
+      "taskId": "py-009-average-division",
+      "split": "heldout",
+      "chunker": "ast",
+      "scope": "within-repo",
+      "filter": "all-files",
+      "firstHitRank": 3,
+      "firstHitDistance": 0.562557205571462,
+      "top": {
+        "repo": "py-009-average-division",
+        "path": "tests/test_grades.py",
+        "symbol": "test_average_keeps_the_fraction",
+        "startLine": 27,
+        "endLine": 28
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 72
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 293
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 379
+        }
+      ]
+    },
+    {
+      "taskId": "py-009-average-division",
+      "split": "heldout",
+      "chunker": "ast",
+      "scope": "within-repo",
+      "filter": "source-only",
+      "firstHitRank": 1,
+      "firstHitDistance": 0.562557205571462,
+      "top": {
+        "repo": "py-009-average-division",
+        "path": "src/grades.py",
+        "symbol": "average",
+        "startLine": 8,
+        "endLine": 12
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": true,
+          "fileHit": true,
+          "characters": 140
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 226
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 487
+        }
+      ]
+    },
+    {
+      "taskId": "py-009-average-division",
+      "split": "heldout",
+      "chunker": "ast",
+      "scope": "all-repos",
+      "filter": "all-files",
+      "firstHitRank": 5,
+      "firstHitDistance": 0.562557205571462,
+      "top": {
+        "repo": "py-009-average-division",
+        "path": "tests/test_grades.py",
+        "symbol": "test_average_keeps_the_fraction",
+        "startLine": 27,
+        "endLine": 28
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 72
+        },
+        {
+          "k": 3,
+          "hit": false,
+          "fileHit": false,
+          "characters": 265
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 583
+        }
+      ]
+    },
+    {
+      "taskId": "py-009-average-division",
+      "split": "heldout",
+      "chunker": "ast",
+      "scope": "all-repos",
+      "filter": "source-only",
+      "firstHitRank": 2,
+      "firstHitDistance": 0.562557205571462,
+      "top": {
+        "repo": "py-006-tie-order",
+        "path": "src/stats.py",
+        "symbol": "average_points",
+        "startLine": 8,
+        "endLine": 17
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 178
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 339
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 466
+        }
+      ]
+    },
+    {
+      "taskId": "py-010-window-range",
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "within-repo",
+      "filter": "all-files",
+      "firstHitRank": 2,
+      "firstHitDistance": 0.8003379733075435,
+      "top": {
+        "repo": "py-010-window-range",
+        "path": "tests/test_trend.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 21
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 471
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 1167
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 2126
+        }
+      ]
+    },
+    {
+      "taskId": "py-010-window-range",
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "within-repo",
+      "filter": "source-only",
+      "firstHitRank": 1,
+      "firstHitDistance": 0.8003379733075435,
+      "top": {
+        "repo": "py-010-window-range",
+        "path": "src/trend.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 18
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": true,
+          "fileHit": true,
+          "characters": 428
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 1387
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 1387
+        }
+      ]
+    },
+    {
+      "taskId": "py-010-window-range",
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "all-repos",
+      "filter": "all-files",
+      "firstHitRank": 9,
+      "firstHitDistance": 0.8003379733075435,
+      "top": {
+        "repo": "py-009-average-division",
+        "path": "src/grades.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 20
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 363
+        },
+        {
+          "k": 3,
+          "hit": false,
+          "fileHit": false,
+          "characters": 1382
+        },
+        {
+          "k": 5,
+          "hit": false,
+          "fileHit": false,
+          "characters": 2898
+        }
+      ]
+    },
+    {
+      "taskId": "py-010-window-range",
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "all-repos",
+      "filter": "source-only",
+      "firstHitRank": 2,
+      "firstHitDistance": 0.8003379733075435,
+      "top": {
+        "repo": "py-009-average-division",
+        "path": "src/grades.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 20
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 363
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 1635
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 2669
+        }
+      ]
+    },
+    {
+      "taskId": "py-010-window-range",
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "within-repo",
+      "filter": "all-files",
+      "firstHitRank": 3,
+      "firstHitDistance": 0.7253509321259941,
+      "top": {
+        "repo": "py-010-window-range",
+        "path": "tests/test_trend.py",
+        "symbol": "test_falling_series_is_not_rising",
+        "startLine": 8,
+        "endLine": 9
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 84
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 375
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 538
+        }
+      ]
+    },
+    {
+      "taskId": "py-010-window-range",
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "within-repo",
+      "filter": "source-only",
+      "firstHitRank": 1,
+      "firstHitDistance": 0.7253509321259941,
+      "top": {
+        "repo": "py-010-window-range",
+        "path": "src/trend.py",
+        "symbol": "is_rising",
+        "startLine": 9,
+        "endLine": 14
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": true,
+          "fileHit": true,
+          "characters": 210
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 480
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 618
+        }
+      ]
+    },
+    {
+      "taskId": "py-010-window-range",
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "all-repos",
+      "filter": "all-files",
+      "firstHitRank": 3,
+      "firstHitDistance": 0.7253509321259941,
+      "top": {
+        "repo": "py-010-window-range",
+        "path": "tests/test_trend.py",
+        "symbol": "test_falling_series_is_not_rising",
+        "startLine": 8,
+        "endLine": 9
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 84
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 375
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 474
+        }
+      ]
+    },
+    {
+      "taskId": "py-010-window-range",
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "all-repos",
+      "filter": "source-only",
+      "firstHitRank": 1,
+      "firstHitDistance": 0.7253509321259941,
+      "top": {
+        "repo": "py-010-window-range",
+        "path": "src/trend.py",
+        "symbol": "is_rising",
+        "startLine": 9,
+        "endLine": 14
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": true,
+          "fileHit": true,
+          "characters": 210
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 371
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 748
+        }
+      ]
+    },
+    {
+      "taskId": "py-011-free-shipping",
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "within-repo",
+      "filter": "all-files",
+      "firstHitRank": 2,
+      "firstHitDistance": 0.6292555111202895,
+      "top": {
+        "repo": "py-011-free-shipping",
+        "path": "tests/test_shipping.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 27
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 779
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 1977
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 3418
+        }
+      ]
+    },
+    {
+      "taskId": "py-011-free-shipping",
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "within-repo",
+      "filter": "source-only",
+      "firstHitRank": 1,
+      "firstHitDistance": 0.6292555111202895,
+      "top": {
+        "repo": "py-011-free-shipping",
+        "path": "src/shipping.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 26
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": true,
+          "fileHit": true,
+          "characters": 652
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 1828
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 1828
+        }
+      ]
+    },
+    {
+      "taskId": "py-011-free-shipping",
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "all-repos",
+      "filter": "all-files",
+      "firstHitRank": 2,
+      "firstHitDistance": 0.6292555111202895,
+      "top": {
+        "repo": "py-011-free-shipping",
+        "path": "tests/test_shipping.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 27
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 779
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 1977
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 3421
+        }
+      ]
+    },
+    {
+      "taskId": "py-011-free-shipping",
+      "split": "dev",
+      "chunker": "naive",
+      "scope": "all-repos",
+      "filter": "source-only",
+      "firstHitRank": 1,
+      "firstHitDistance": 0.6292555111202895,
+      "top": {
+        "repo": "py-011-free-shipping",
+        "path": "src/shipping.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 26
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": true,
+          "fileHit": true,
+          "characters": 652
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 1831
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 3125
+        }
+      ]
+    },
+    {
+      "taskId": "py-011-free-shipping",
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "within-repo",
+      "filter": "all-files",
+      "firstHitRank": 3,
+      "firstHitDistance": 0.5450217995034503,
+      "top": {
+        "repo": "py-011-free-shipping",
+        "path": "tests/test_shipping.py",
+        "symbol": "test_member_gets_free_shipping_on_a_small_order",
+        "startLine": 26,
+        "endLine": 27
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 102
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 281
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 754
+        }
+      ]
+    },
+    {
+      "taskId": "py-011-free-shipping",
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "within-repo",
+      "filter": "source-only",
+      "firstHitRank": 2,
+      "firstHitDistance": 0.5450217995034503,
+      "top": {
+        "repo": "py-011-free-shipping",
+        "path": "src/shipping.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 3
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": true,
+          "characters": 30
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 479
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 749
+        }
+      ]
+    },
+    {
+      "taskId": "py-011-free-shipping",
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "all-repos",
+      "filter": "all-files",
+      "firstHitRank": 3,
+      "firstHitDistance": 0.5450217995034503,
+      "top": {
+        "repo": "py-011-free-shipping",
+        "path": "tests/test_shipping.py",
+        "symbol": "test_member_gets_free_shipping_on_a_small_order",
+        "startLine": 26,
+        "endLine": 27
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 102
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 281
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 754
+        }
+      ]
+    },
+    {
+      "taskId": "py-011-free-shipping",
+      "split": "dev",
+      "chunker": "ast",
+      "scope": "all-repos",
+      "filter": "source-only",
+      "firstHitRank": 2,
+      "firstHitDistance": 0.5450217995034503,
+      "top": {
+        "repo": "py-011-free-shipping",
+        "path": "src/shipping.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 3
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": true,
+          "characters": 30
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 479
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 749
+        }
+      ]
+    },
+    {
+      "taskId": "py-012-stale-stock",
+      "split": "heldout",
+      "chunker": "naive",
+      "scope": "within-repo",
+      "filter": "all-files",
+      "firstHitRank": 3,
+      "firstHitDistance": 0.7168720870842773,
+      "top": {
+        "repo": "py-012-stale-stock",
+        "path": "tests/test_restock.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 20
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 551
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 1981
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 2945
+        }
+      ]
+    },
+    {
+      "taskId": "py-012-stale-stock",
+      "split": "heldout",
+      "chunker": "naive",
+      "scope": "within-repo",
+      "filter": "source-only",
+      "firstHitRank": 1,
+      "firstHitDistance": 0.7168720870842773,
+      "top": {
+        "repo": "py-012-stale-stock",
+        "path": "src/store.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 28
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": true,
+          "fileHit": true,
+          "characters": 774
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 1430
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 1576
+        }
+      ]
+    },
+    {
+      "taskId": "py-012-stale-stock",
+      "split": "heldout",
+      "chunker": "naive",
+      "scope": "all-repos",
+      "filter": "all-files",
+      "firstHitRank": 3,
+      "firstHitDistance": 0.7168720870842773,
+      "top": {
+        "repo": "py-012-stale-stock",
+        "path": "tests/test_restock.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 20
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 551
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 1981
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 2945
+        }
+      ]
+    },
+    {
+      "taskId": "py-012-stale-stock",
+      "split": "heldout",
+      "chunker": "naive",
+      "scope": "all-repos",
+      "filter": "source-only",
+      "firstHitRank": 1,
+      "firstHitDistance": 0.7168720870842773,
+      "top": {
+        "repo": "py-012-stale-stock",
+        "path": "src/store.py",
+        "symbol": null,
+        "startLine": 1,
+        "endLine": 28
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": true,
+          "fileHit": true,
+          "characters": 774
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 1430
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 2549
+        }
+      ]
+    },
+    {
+      "taskId": "py-012-stale-stock",
+      "split": "heldout",
+      "chunker": "ast",
+      "scope": "within-repo",
+      "filter": "all-files",
+      "firstHitRank": 6,
+      "firstHitDistance": 0.6989474421425341,
+      "top": {
+        "repo": "py-012-stale-stock",
+        "path": "tests/test_store.py",
+        "symbol": "test_stock_added_with_spaces_is_found_by_clean_sku",
+        "startLine": 65,
+        "endLine": 69
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 153
+        },
+        {
+          "k": 3,
+          "hit": false,
+          "fileHit": false,
+          "characters": 441
+        },
+        {
+          "k": 5,
+          "hit": false,
+          "fileHit": true,
+          "characters": 954
+        }
+      ]
+    },
+    {
+      "taskId": "py-012-stale-stock",
+      "split": "heldout",
+      "chunker": "ast",
+      "scope": "within-repo",
+      "filter": "source-only",
+      "firstHitRank": 2,
+      "firstHitDistance": 0.6989474421425341,
+      "top": {
+        "repo": "py-012-stale-stock",
+        "path": "src/store.py",
+        "symbol": "Store.remove_stock",
+        "startLine": 15,
+        "endLine": 24
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": true,
+          "characters": 327
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 734
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 968
+        }
+      ]
+    },
+    {
+      "taskId": "py-012-stale-stock",
+      "split": "heldout",
+      "chunker": "ast",
+      "scope": "all-repos",
+      "filter": "all-files",
+      "firstHitRank": 6,
+      "firstHitDistance": 0.6989474421425341,
+      "top": {
+        "repo": "py-012-stale-stock",
+        "path": "tests/test_store.py",
+        "symbol": "test_stock_added_with_spaces_is_found_by_clean_sku",
+        "startLine": 65,
+        "endLine": 69
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": false,
+          "characters": 153
+        },
+        {
+          "k": 3,
+          "hit": false,
+          "fileHit": false,
+          "characters": 441
+        },
+        {
+          "k": 5,
+          "hit": false,
+          "fileHit": true,
+          "characters": 954
+        }
+      ]
+    },
+    {
+      "taskId": "py-012-stale-stock",
+      "split": "heldout",
+      "chunker": "ast",
+      "scope": "all-repos",
+      "filter": "source-only",
+      "firstHitRank": 2,
+      "firstHitDistance": 0.6989474421425341,
+      "top": {
+        "repo": "py-012-stale-stock",
+        "path": "src/store.py",
+        "symbol": "Store.remove_stock",
+        "startLine": 15,
+        "endLine": 24
+      },
+      "missingGoldFiles": [],
+      "atK": [
+        {
+          "k": 1,
+          "hit": false,
+          "fileHit": true,
+          "characters": 327
+        },
+        {
+          "k": 3,
+          "hit": true,
+          "fileHit": true,
+          "characters": 734
+        },
+        {
+          "k": 5,
+          "hit": true,
+          "fileHit": true,
+          "characters": 968
+        }
+      ]
+    }
+  ],
+  "missingGoldRows": 0
+}

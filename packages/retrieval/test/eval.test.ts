@@ -1,0 +1,411 @@
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { main } from "../src/bin.js";
+import { EMBEDDING_DIMS, EMBEDDING_MODEL } from "../src/embed.js";
+import {
+  evaluateCorpus,
+  evaluationOutputPath,
+  formatEvaluation,
+  loadEvaluationTasks,
+  scoreRanking,
+} from "../src/eval.js";
+import { overlaps, parseGold } from "../src/gold.js";
+import { vectorString } from "../src/index.js";
+import type { SearchHit } from "../src/search.js";
+
+const replacement = [
+  "--- a/src/app.py",
+  "+++ b/src/app.py",
+  "@@ -5 +5 @@",
+  "-before",
+  "+after",
+].join("\n");
+
+it("parses an old-side hunk with omitted counts and strips Git path prefixes", () => {
+  expect([...parseGold(replacement)]).toEqual([
+    ["src/app.py", [{ start: 5, end: 5 }]],
+  ]);
+});
+
+it("parses multiple hunks and files, including insertion and deletion", () => {
+  const patch = [
+    "diff --git a/src/app.py b/src/app.py",
+    "--- a/src/app.py",
+    "+++ b/src/app.py",
+    "@@ -2,2 +2,2 @@",
+    " context",
+    "-old",
+    "+new",
+    "@@ -9,0 +10 @@ def example():",
+    "+inserted",
+    "diff --git a/src/removed.py b/src/removed.py",
+    "--- a/src/removed.py",
+    "+++ /dev/null",
+    "@@ -1,2 +0,0 @@",
+    "-a",
+    "-b",
+    "diff --git a/src/added.py b/src/added.py",
+    "--- /dev/null",
+    "+++ b/src/added.py",
+    "@@ -0,0 +1 @@",
+    "+new",
+  ].join("\r\n");
+  expect([...parseGold(patch)]).toEqual([
+    [
+      "src/app.py",
+      [
+        { start: 2, end: 3 },
+        { start: 9, end: 9 },
+      ],
+    ],
+    ["src/removed.py", [{ start: 1, end: 2 }]],
+  ]);
+});
+
+it("does not mistake deleted and added lines for file headers", () => {
+  expect([
+    ...parseGold(
+      [
+        "--- a/code.py",
+        "+++ b/code.py",
+        "@@ -1 +1 @@",
+        "--- payload",
+        "+++ payload",
+        "@@ -5 +5 @@",
+        "-old",
+        "+new",
+      ].join("\n"),
+    ),
+  ]).toEqual([
+    [
+      "code.py",
+      [
+        { start: 1, end: 1 },
+        { start: 5, end: 5 },
+      ],
+    ],
+  ]);
+});
+
+it("counts touching either endpoint as overlap", () => {
+  const gold = { start: 5, end: 7 };
+  expect(overlaps(gold, { start: 1, end: 5 })).toBe(true);
+  expect(overlaps(gold, { start: 7, end: 8 })).toBe(true);
+  expect(overlaps(gold, { start: 8, end: 9 })).toBe(false);
+  expect(overlaps(gold, { start: 1, end: 4 })).toBe(false);
+});
+
+function hit(overrides: Partial<SearchHit> = {}): SearchHit {
+  return {
+    repo: "sample-dev",
+    path: "src/app.py",
+    start_line: 5,
+    end_line: 5,
+    symbol: "example",
+    kind: "function",
+    content: "abcd",
+    distance: 0.2,
+    ...overrides,
+  };
+}
+
+it("scores line and file hits separately, counts characters, and filters after ranking", () => {
+  const task = {
+    id: "sample-dev",
+    split: "dev" as const,
+    query: "issue",
+    truncated: false,
+    gold: parseGold(replacement),
+  };
+  const ranking = [
+    hit({ path: "src/tests/helper.py", content: "123" }),
+    hit({ path: "tests/test_app.py", content: "a" }),
+    hit({ repo: "sample-held", content: "😀" }),
+    hit({ start_line: 6, end_line: 7, content: "xy" }),
+    hit(),
+  ];
+  expect(scoreRanking(task, ranking, "all-files", [1, 4, 5])).toMatchObject({
+    firstHitRank: 5,
+    firstHitDistance: 0.2,
+    atK: [
+      { k: 1, hit: false, fileHit: false, characters: 3 },
+      { k: 4, hit: false, fileHit: true, characters: 7 },
+      { k: 5, hit: true, fileHit: true, characters: 11 },
+    ],
+  });
+  expect(scoreRanking(task, ranking, "source-only", [1, 2, 3])).toMatchObject({
+    firstHitRank: 3,
+    top: { repo: "sample-held" },
+    atK: [
+      { k: 1, hit: false, fileHit: false, characters: 1 },
+      { k: 2, hit: false, fileHit: true, characters: 3 },
+      { k: 3, hit: true, fileHit: true, characters: 7 },
+    ],
+  });
+});
+
+let tmp: string;
+let benchRoot: string;
+beforeEach(async () => {
+  tmp = await mkdtemp(join(tmpdir(), "repo-fixer-eval-test-"));
+  benchRoot = join(tmp, "bench", "tasks");
+  for (const [id, split, issue] of [
+    ["sample-dev", "dev", " \nIssue text\n"],
+    ["sample-held", "heldout", "x".repeat(2_001)],
+  ]) {
+    const dir = join(benchRoot, id);
+    await mkdir(dir, { recursive: true });
+    await Promise.all([
+      writeFile(join(dir, "task.json"), JSON.stringify({ id, split })),
+      writeFile(join(dir, "issue.md"), issue),
+      writeFile(join(dir, "reference.patch"), replacement),
+    ]);
+  }
+});
+afterEach(async () => {
+  await rm(tmp, { recursive: true, force: true });
+});
+
+const vector = Array<number>(EMBEDDING_DIMS).fill(0.125);
+const inventory = [
+  { chunker: "naive", repo: "sample-dev", path: "src/app.py", chunks: 2 },
+  { chunker: "naive", repo: "sample-held", path: "src/app.py", chunks: 1 },
+  { chunker: "ast", repo: "sample-dev", path: "src/app.py", chunks: 1 },
+  { chunker: "ast", repo: "sample-held", path: "src/helper.py", chunks: 1 },
+];
+function fakeDb() {
+  const db = {
+    close: vi.fn(),
+    connect: vi.fn(),
+    query: vi
+      .fn()
+      .mockImplementation(async (sql: string, values: unknown[]) => {
+        if (sql.includes("GROUP BY")) return { rows: inventory };
+        const ids = values[3] as string[];
+        return {
+          rows: ids.map((repo) =>
+            hit({
+              repo,
+              path:
+                values[2] === "ast" && repo === "sample-held"
+                  ? "src/helper.py"
+                  : "src/app.py",
+              content: repo === "sample-dev" ? "abcd" : "abcdef",
+            }),
+          ),
+        };
+      }),
+  };
+  const embed = vi.fn(async (texts: string[]) => texts.map(() => vector));
+  return { db, embed };
+}
+
+it("uses metadata splits and trimmed, capped issue text without opening the buggy repo", async () => {
+  const tasks = await loadEvaluationTasks(benchRoot);
+  expect(
+    tasks.map(({ id, split, query, truncated }) => ({
+      id,
+      split,
+      query,
+      truncated,
+    })),
+  ).toEqual([
+    { id: "sample-dev", split: "dev", query: "Issue text", truncated: false },
+    {
+      id: "sample-held",
+      split: "heldout",
+      query: "x".repeat(2_000),
+      truncated: true,
+    },
+  ]);
+  await writeFile(
+    join(benchRoot, "sample-held", "task.json"),
+    '{"id":"sample-held"}',
+  );
+  await expect(loadEvaluationTasks(benchRoot)).rejects.toThrow(
+    "must have split dev or heldout in task.json",
+  );
+});
+
+it("queries both scopes, aggregates each split, and flags absent gold files", async () => {
+  const { db, embed } = fakeDb();
+  const report = await evaluateCorpus({
+    root: benchRoot,
+    corpus: "bench",
+    chunkers: ["naive", "ast"],
+    ks: [1, 3],
+    db,
+    embed,
+    now: () => new Date("2026-12-04T12:00:00Z"),
+  });
+  expect(embed).toHaveBeenCalledExactlyOnceWith([
+    "Issue text",
+    "x".repeat(2_000),
+  ]);
+  expect(db.query).toHaveBeenCalledTimes(9);
+  expect(db.query).toHaveBeenCalledWith(
+    expect.stringContaining("repo = ANY($4::text[])"),
+    [vectorString(vector), "bench", "naive", ["sample-held"], 50],
+  );
+  expect(db.query).toHaveBeenCalledWith(expect.stringContaining("LIMIT $5"), [
+    vectorString(vector),
+    "bench",
+    "ast",
+    ["sample-dev", "sample-held"],
+    50,
+  ]);
+  expect(report.settings).toMatchObject({
+    model: EMBEDDING_MODEL,
+    date: "2026-12-04T12:00:00.000Z",
+    chunksPerChunker: { naive: 3, ast: 2 },
+    queries: [{ truncated: false }, { truncated: true }],
+  });
+  const scope = report.summary.filter(
+    (row) =>
+      row.chunker === "naive" &&
+      row.scope === "all-repos" &&
+      row.filter === "source-only" &&
+      row.k === 1,
+  );
+  expect(scope).toMatchObject([
+    { split: "dev", n: 1, hit: 1, fileHit: 1, meanCharacters: 4 },
+    { split: "heldout", n: 1, hit: 0, fileHit: 0, meanCharacters: 4 },
+    {
+      split: "all",
+      n: 2,
+      hit: 1,
+      fileHit: 1,
+      hitPercent: 50,
+      meanCharacters: 4,
+    },
+  ]);
+  const within = report.summary.find(
+    (row) =>
+      row.split === "all" &&
+      row.chunker === "naive" &&
+      row.scope === "within-repo" &&
+      row.filter === "source-only" &&
+      row.k === 1,
+  );
+  expect(within).toMatchObject({ n: 2, hit: 2, meanCharacters: 5 });
+  expect(report.missingGoldRows).toBe(4);
+  expect(report.details).toContainEqual(
+    expect.objectContaining({
+      taskId: "sample-held",
+      chunker: "ast",
+      missingGoldFiles: ["src/app.py"],
+      firstHitRank: null,
+    }),
+  );
+  expect(formatEvaluation(report).join("\n")).toContain("1 of 2 (50.0%)");
+});
+
+it.each([
+  { rows: [], message: "has no chunks for ast" },
+  { rows: [inventory[2]], message: "has no ast chunks for task sample-held" },
+])(
+  "fails before embedding if corpus coverage is missing",
+  async ({ rows, message }) => {
+    const { db, embed } = fakeDb();
+    db.query.mockResolvedValueOnce({ rows });
+    await expect(
+      evaluateCorpus({
+        root: benchRoot,
+        corpus: "bench",
+        chunkers: ["ast"],
+        ks: [1],
+        db,
+        embed,
+      }),
+    ).rejects.toThrow(message);
+    expect(embed).not.toHaveBeenCalled();
+  },
+);
+
+const args = ["eval", "--corpus", "bench"];
+const env = {
+  DATABASE_URL: "postgres://fake:example-secret@localhost/example",
+};
+it.each([
+  {
+    flags: ["--chunkers", "naive,other"],
+    error: "--chunkers must contain only naive or ast.",
+  },
+  { flags: ["--ks", "0,5"], error: "--ks must contain integers from 1 to 20." },
+  {
+    flags: ["--ks", "1,21"],
+    error: "--ks must contain integers from 1 to 20.",
+  },
+  { flags: ["--ks", "1.5"], error: "--ks must contain integers from 1 to 20." },
+  { flags: ["--ks", "1,"], error: "--ks must contain integers from 1 to 20." },
+  { flags: ["--json", ""], error: "--json requires a non-empty output path." },
+  { flags: ["--k", "3"], error: "Invalid retrieval options." },
+  { flags: ["--unknown"], error: "Invalid retrieval options." },
+])("rejects invalid eval flags $flags", async ({ flags, error }) => {
+  const stderr = vi.fn();
+  const makeDatabase = vi.fn();
+  expect(await main([...args, ...flags], { env, stderr, makeDatabase })).toBe(
+    2,
+  );
+  expect(stderr).toHaveBeenCalledWith(error);
+  expect(stderr).toHaveBeenCalledWith(
+    expect.stringContaining("retrieval eval"),
+  );
+  expect(makeDatabase).not.toHaveBeenCalled();
+});
+
+it("rejects JSON destinations inside bench/tasks and through a directory link", async () => {
+  const target = join(benchRoot, "output.json");
+  await expect(evaluationOutputPath(target, benchRoot)).rejects.toThrow(
+    "outside bench/tasks",
+  );
+  const link = join(tmp, "linked");
+  await symlink(
+    benchRoot,
+    link,
+    process.platform === "win32" ? "junction" : "dir",
+  );
+  await expect(
+    evaluationOutputPath(join(link, "output.json"), benchRoot),
+  ).rejects.toThrow("outside bench/tasks");
+});
+
+it("writes redacted JSON and emits a readable summary through the eval command", async () => {
+  const { db, embed } = fakeDb();
+  const stdout = vi.fn();
+  const path = join(tmp, "evaluation.json");
+  const command = ["eval", "--corpus", "example-secret", "--json", path];
+  expect(
+    await main(command, {
+      env,
+      makeDatabase: () => db,
+      embed,
+      benchRoot,
+      stdout,
+    }),
+  ).toBe(0);
+  expect(stdout).toHaveBeenCalledWith(
+    "Retrieval evaluation for [redacted] (2 tasks)",
+  );
+  const raw = await readFile(path, "utf8");
+  expect(raw).not.toContain("example-secret");
+  expect(JSON.parse(raw)).toMatchObject({
+    settings: {
+      corpus: "[redacted]",
+      chunkers: ["naive", "ast"],
+      ks: [1, 3, 5],
+    },
+    missingGoldRows: 4,
+  });
+  expect(db.close).toHaveBeenCalledTimes(1);
+  expect(db.connect).not.toHaveBeenCalled();
+});
