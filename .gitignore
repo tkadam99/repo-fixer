@@ -14,3 +14,4 @@ docs/
 fix-issue-*.patch
 fix-issue-*.patch
 *.tsbuildinfo
+corpus-extra/
