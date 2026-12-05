@@ -119,19 +119,21 @@ export function scoreRanking(
   ks: readonly number[],
   missingGoldFiles: string[] = [],
   ranker: Ranker = "embedding",
+  benchmarkRepos: ReadonlySet<string> = new Set([task.id]),
 ) {
   const candidates =
     filter === "all-files"
       ? ranked
       : ranked.filter(({ path }) => !path.split("/").includes("tests"));
-  const firstHit = missingGoldFiles.length
-    ? -1
-    : candidates.findIndex((hit) => matchesLines(task, hit));
+  const firstLineHit = candidates.findIndex((hit) => matchesLines(task, hit));
+  const firstFileHit = candidates.findIndex((hit) => matchesFile(task, hit));
+  const firstHit = missingGoldFiles.length ? -1 : firstLineHit;
   const top = candidates[0];
   const first = candidates[firstHit];
   return {
     firstHitRank: firstHit === -1 ? null : firstHit + 1,
-    firstHitDistance: first && "distance" in first ? first.distance : null,
+    firstHitDistance:
+      ranker === "embedding" && first && "distance" in first ? first.distance : null,
     ...(ranker === "bm25" && {
       firstHitScore: first && "score" in first ? first.score : null,
     }),
@@ -147,16 +149,39 @@ export function scoreRanking(
     missingGoldFiles,
     atK: ks.map((k) => {
       const hits = candidates.slice(0, k);
+      const foundFiles = new Set<string>();
+      let ownRepoChunks = 0;
+      let otherBenchmarkChunks = 0;
+      let distractorChunks = 0;
+      for (const hit of hits) {
+        if (hit.repo === task.id) {
+          ownRepoChunks++;
+          if (task.gold.has(hit.path)) foundFiles.add(hit.path);
+        } else if (benchmarkRepos.has(hit.repo)) {
+          otherBenchmarkChunks++;
+        } else {
+          distractorChunks++;
+        }
+      }
       return {
         k,
         hit: firstHit !== -1 && firstHit < k,
         fileHit:
           missingGoldFiles.length === 0 &&
-          hits.some((hit) => matchesFile(task, hit)),
+          firstFileHit !== -1 &&
+          firstFileHit < k,
         characters: hits.reduce(
           (count, hit) => count + Array.from(hit.content).length,
           0,
         ),
+        fileRecall: task.gold.size ? foundFiles.size / task.gold.size : 0,
+        lineReciprocalRank:
+          firstLineHit !== -1 && firstLineHit < k ? 1 / (firstLineHit + 1) : 0,
+        fileReciprocalRank:
+          firstFileHit !== -1 && firstFileHit < k ? 1 / (firstFileHit + 1) : 0,
+        ownRepoChunks,
+        otherBenchmarkChunks,
+        distractorChunks,
       };
     }),
   };
@@ -219,6 +244,10 @@ function summarize(
               (total, row) => total + row.atK[index].characters,
               0,
             );
+            const mean = (
+              field: "fileRecall" | "lineReciprocalRank" | "fileReciprocalRank",
+            ) =>
+              n ? rows.reduce((total, row) => total + row.atK[index][field], 0) / n : null;
             summary.push({
               split,
               chunker,
@@ -232,6 +261,9 @@ function summarize(
               hitPercent: n ? (100 * hit) / n : null,
               fileHitPercent: n ? (100 * fileHit) / n : null,
               meanCharacters: n ? chars / n : null,
+              fileRecall: mean("fileRecall"),
+              lineMrr: mean("lineReciprocalRank"),
+              fileMrr: mean("fileReciprocalRank"),
             });
           }
         }
@@ -253,6 +285,7 @@ export async function evaluateCorpus({
 }: EvaluationOptions) {
   const tasks = await loadEvaluationTasks(root);
   const ids = tasks.map(({ id }) => id);
+  const benchmarkRepos = new Set(ids);
   const { rows } = await db.query<InventoryRow>(
     `SELECT chunker, repo, path, count(*)::int AS chunks
      FROM public.code_chunks
@@ -260,6 +293,7 @@ export async function evaluateCorpus({
      GROUP BY chunker, repo, path`,
     [corpus, chunkers],
   );
+  const allRepoIds = new Map<ChunkerName, string[]>();
   const chunksPerChunker = Object.fromEntries(
     chunkers.map((chunker) => {
       const indexed = rows.filter((row) => row.chunker === chunker);
@@ -271,6 +305,10 @@ export async function evaluateCorpus({
         throw new IndexError(
           `Corpus ${corpus} has no ${chunker} chunks for task ${missingRepo}.`,
         );
+      const distractors = [...repos]
+        .filter((repo) => !benchmarkRepos.has(repo))
+        .sort();
+      allRepoIds.set(chunker, [...ids, ...distractors]);
       return [chunker, indexed.reduce((sum, { chunks }) => sum + chunks, 0)];
     }),
   );
@@ -297,7 +335,6 @@ export async function evaluateCorpus({
       keywordRankers.set(chunker, createBm25(chunks));
     }
   }
-  const benchmarkRepos = new Set(ids);
   const details: Detail[] = [];
   for (const [i, task] of tasks.entries()) {
     const vector = vectors ? vectorString(vectors[i]) : null;
@@ -308,7 +345,7 @@ export async function evaluateCorpus({
       for (const ranker of rankers) {
         const keywords =
           ranker === "bm25"
-            ? (keywordRankers.get(chunker)?.(task.query, benchmarkRepos) ?? [])
+            ? (keywordRankers.get(chunker)?.(task.query) ?? [])
             : undefined;
         for (const scope of scopes) {
           const ranked =
@@ -325,7 +362,7 @@ export async function evaluateCorpus({
                   vector,
                   corpus,
                   chunker,
-                  scope === "within-repo" ? [task.id] : ids,
+                  scope === "within-repo" ? [task.id] : allRepoIds.get(chunker),
                   rankedLimit,
                 ],
               )
@@ -342,7 +379,15 @@ export async function evaluateCorpus({
               ranker,
               scope,
               filter,
-              ...scoreRanking(task, scoped, filter, ks, missing, ranker),
+              ...scoreRanking(
+                task,
+                scoped,
+                filter,
+                ks,
+                missing,
+                ranker,
+                benchmarkRepos,
+              ),
             });
         }
       }
@@ -365,6 +410,12 @@ export async function evaluateCorpus({
       maxQueryChars,
       rankedLimit,
       chunksPerChunker,
+      reposPerChunker: Object.fromEntries(
+        [...allRepoIds].map(([chunker, repos]) => [chunker, repos.length]),
+      ),
+      distractorReposPerChunker: Object.fromEntries(
+        [...allRepoIds].map(([chunker, repos]) => [chunker, repos.length - ids.length]),
+      ),
       queries: tasks.map(({ id, split, truncated }) => ({
         taskId: id,
         split,
@@ -386,6 +437,8 @@ function countText(count: number, n: number, percent: number | null) {
 }
 
 export function formatEvaluation(report: Report): string[] {
+  const withN = (value: number | null, n: number) =>
+    `${value?.toFixed(3) ?? "—"} (n=${n})`;
   const summary = [
     [
       "Split",
@@ -397,6 +450,9 @@ export function formatEvaluation(report: Report): string[] {
       "Hit",
       "File hit",
       "Mean chars",
+      "File recall",
+      "Line MRR",
+      "File MRR",
     ],
     ...report.summary.map((row) => [
       row.split === "heldout" ? "held-out" : row.split,
@@ -408,6 +464,9 @@ export function formatEvaluation(report: Report): string[] {
       countText(row.hit, row.n, row.hitPercent),
       countText(row.fileHit, row.n, row.fileHitPercent),
       row.meanCharacters?.toFixed(1) ?? "—",
+      withN(row.fileRecall, row.n),
+      withN(row.lineMrr, row.n),
+      withN(row.fileMrr, row.n),
     ]),
   ];
   const details = [
@@ -422,6 +481,9 @@ export function formatEvaluation(report: Report): string[] {
       "Distance / BM25 score",
       "Top result",
       "Missing gold files",
+      "Own repo @k",
+      "Other benchmark @k",
+      "Distractors @k",
     ],
     ...report.details.map((row) => [
       row.taskId,
@@ -436,6 +498,13 @@ export function formatEvaluation(report: Report): string[] {
         ? `${row.top.repo}/${row.top.path}:${row.top.startLine}-${row.top.endLine} (${row.top.symbol ?? "no symbol"})`
         : "none",
       row.missingGoldFiles.join(", ") || "—",
+      row.atK.map(({ k, ownRepoChunks }) => `${k}:${ownRepoChunks}`).join(", "),
+      row.atK
+        .map(({ k, otherBenchmarkChunks }) => `${k}:${otherBenchmarkChunks}`)
+        .join(", "),
+      row.atK
+        .map(({ k, distractorChunks }) => `${k}:${distractorChunks}`)
+        .join(", "),
     ]),
   ];
   const table = (rows: string[][]) => {

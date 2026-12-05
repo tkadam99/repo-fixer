@@ -1,5 +1,5 @@
-import { lstat, readdir } from "node:fs/promises";
-import { join } from "node:path";
+import { lstat, readdir, realpath } from "node:fs/promises";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { checkedVector, EMBEDDING_MODEL } from "./embed.js";
 import { walkSourceFiles } from "./files.js";
 import type { Chunk, Chunker } from "./types.js";
@@ -24,6 +24,7 @@ export interface IndexOptions {
   corpus: string;
   chunker: Chunker;
   benchmark?: boolean;
+  extraRoots?: readonly string[];
   embed?: (texts: string[]) => Promise<number[][]>;
   db?: IndexDatabase;
   dryRun?: boolean;
@@ -32,6 +33,14 @@ export interface IndexOptions {
 }
 
 export class IndexError extends Error {}
+
+function inside(root: string, directory: string): boolean {
+  const path = relative(root, directory);
+  return (
+    path === "" ||
+    (!isAbsolute(path) && path !== ".." && !path.startsWith(".." + sep))
+  );
+}
 
 export function vectorString(vector: unknown): string {
   return "[" + checkedVector(vector).join(",") + "]";
@@ -81,6 +90,7 @@ export async function indexCorpus({
   corpus,
   chunker,
   benchmark = false,
+  extraRoots = [],
   embed,
   db,
   dryRun = false,
@@ -92,22 +102,57 @@ export async function indexCorpus({
   if (!Number.isSafeInteger(batchSize) || batchSize < 1 || batchSize > 5_000)
     throw new IndexError("Index batch size must be an integer from 1 to 5000.");
   if (!corpus.trim()) throw new IndexError("Provide a corpus name.");
+  if (extraRoots.length && !benchmark)
+    throw new IndexError("Use extra roots with benchmark indexing.");
   if (!(await lstat(root)).isDirectory())
     throw new IndexError("Expected a corpus directory.");
-  const repos = (await readdir(root, { withFileTypes: true }))
-    .filter((entry) => entry.isDirectory())
-    .map(({ name }) => name)
-    .sort();
+  if (extraRoots.length) {
+    const actualBench = await realpath(root);
+    for (const extra of extraRoots) {
+      if (
+        inside(resolve(root), resolve(extra)) ||
+        inside(actualBench, await realpath(extra))
+      )
+        throw new IndexError("Extra roots must be outside bench/tasks.");
+      if (!(await lstat(extra)).isDirectory())
+        throw new IndexError("Expected an extra root directory.");
+    }
+  }
+  const repos = new Map<
+    string,
+    { directory: string; group: "benchmark" | "extra" }
+  >();
+  for (const [i, directory] of [root, ...extraRoots].entries()) {
+    const isBenchmark = i === 0 && benchmark;
+    const entries = await readdir(directory, { withFileTypes: true });
+    const ids = entries
+      .filter((entry) => entry.isDirectory())
+      .map(({ name }) => name)
+      .sort();
+    for (const id of ids) {
+      if (repos.has(id))
+        throw new IndexError(`Duplicate repo ID across index roots: ${id}.`);
+      repos.set(id, {
+        directory: isBenchmark ? join(directory, id, "repo") : join(directory, id),
+        group: isBenchmark ? "benchmark" : "extra",
+      });
+    }
+  }
   const chunks: Chunk[] = [];
+  const totals = {
+    benchmark: { repos: 0, chunks: 0 },
+    extra: { repos: 0, chunks: 0 },
+  };
 
-  for (const repo of repos) {
-    const directory = benchmark ? join(root, repo, "repo") : join(root, repo);
+  for (const [repo, { directory, group }] of repos) {
     const files = await walkSourceFiles(directory);
     const repoChunks = files.flatMap((file) =>
       chunker.chunk({ ...file, repo }),
     );
     for (const chunk of repoChunks) chunks.push(chunk);
     if (dryRun) {
+      totals[group].repos++;
+      totals[group].chunks += repoChunks.length;
       let total = 0;
       let max = 0;
       const kinds = new Map<string, number>();
@@ -120,7 +165,7 @@ export async function indexCorpus({
       }
       const average = repoChunks.length ? total / repoChunks.length : 0;
       stdout(
-        `${JSON.stringify(repo)}: ${repoChunks.length} chunks, average ${average.toFixed(1)} chars, max ${max} chars`,
+        `${JSON.stringify(repo)}${extraRoots.length ? ` (${group})` : ""}: ${repoChunks.length} chunks, average ${average.toFixed(1)} chars, max ${max} chars`,
       );
       if (chunker.name === "ast") {
         const names = new Set([
@@ -140,8 +185,14 @@ export async function indexCorpus({
     }
   }
 
-  const stats = { repos: repos.length, chunks: chunks.length };
-  if (dryRun) return stats;
+  const stats = { repos: repos.size, chunks: chunks.length };
+  if (dryRun) {
+    if (extraRoots.length) {
+      for (const [group, { repos, chunks }] of Object.entries(totals))
+        stdout(`${group} total: ${repos} repos, ${chunks} chunks`);
+    }
+    return stats;
+  }
   if (!db || !embed)
     throw new IndexError("Indexing requires a database and an embedder.");
   const keys = new Set<string>();

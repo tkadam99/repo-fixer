@@ -153,6 +153,32 @@ it("scores line and file hits separately, counts characters, and filters after r
   });
 });
 
+it("scores file recall and reciprocal ranks at k and counts all three chunk origins", () => {
+  const task = {
+    id: "sample-dev", split: "dev" as const, query: "issue", truncated: false,
+    gold: parseGold(replacement + "\n" + replacement.replaceAll("app.py", "helper.py")),
+  };
+  const repos = new Set(["sample-dev", "sample-held"]);
+  const ranking = [
+    hit({ repo: "distractor" }),
+    hit({ start_line: 1, end_line: 4 }),
+    hit({ repo: "sample-held", path: "src/helper.py" }),
+    hit(),
+    hit({ path: "src/helper.py" }),
+  ];
+  const scored = scoreRanking(task, ranking, "source-only", [1, 2, 4, 5], [], "embedding", repos);
+  expect(scored.atK).toMatchObject([
+    { fileRecall: 0, lineReciprocalRank: 0, fileReciprocalRank: 0, ownRepoChunks: 0, otherBenchmarkChunks: 0, distractorChunks: 1 },
+    { fileRecall: 0.5, lineReciprocalRank: 0, fileReciprocalRank: 1 / 2, ownRepoChunks: 1, otherBenchmarkChunks: 0, distractorChunks: 1 },
+    { fileRecall: 0.5, lineReciprocalRank: 1 / 4, fileReciprocalRank: 1 / 2, ownRepoChunks: 2, otherBenchmarkChunks: 1, distractorChunks: 1 },
+    { fileRecall: 1, lineReciprocalRank: 1 / 4, fileReciprocalRank: 1 / 2, ownRepoChunks: 3, otherBenchmarkChunks: 1, distractorChunks: 1 },
+  ]);
+  const partial = scoreRanking(task, ranking.slice(0, 4), "source-only", [4], ["src/helper.py"]);
+  expect(partial.atK).toMatchObject([
+    { hit: false, fileHit: false, fileRecall: 0.5, lineReciprocalRank: 1 / 4, fileReciprocalRank: 1 / 2 },
+  ]);
+});
+
 let tmp: string;
 let benchRoot: string;
 beforeEach(async () => {
@@ -283,6 +309,8 @@ it("queries both scopes, aggregates each split, and flags absent gold files", as
     model: EMBEDDING_MODEL,
     date: "2026-12-04T12:00:00.000Z",
     chunksPerChunker: { naive: 3, ast: 2 },
+    reposPerChunker: { naive: 2, ast: 2 },
+    distractorReposPerChunker: { naive: 0, ast: 0 },
     queries: [{ truncated: false }, { truncated: true }],
   });
   const scope = report.summary.filter(
@@ -325,6 +353,50 @@ it("queries both scopes, aggregates each split, and flags absent gold files", as
   expect(formatEvaluation(report).join("\n")).toContain("1 of 2 (50.0%)");
 });
 
+it("includes distractors in both all-repos rankings and evaluates only benchmark tasks", async () => {
+  const { db, embed } = fakeDb();
+  const extra = "distractor";
+  db.query.mockImplementation(async (sql: string, values: unknown[]) => {
+    if (sql.includes("GROUP BY")) {
+      return { rows: [...inventory, { chunker: "naive", repo: extra, path: "src/app.py", chunks: 1 }] };
+    }
+    if (sql.includes("embedding <=>")) {
+      const repoIds = values[3] as string[];
+      return { rows: [extra, "sample-dev", "sample-held"]
+        .filter((repo) => repoIds.includes(repo))
+        .map((repo) => hit({ repo })) };
+    }
+    return { rows: [
+      hit({ repo: extra, content: "issue text" }),
+      hit({ content: "issue text" }),
+      hit({ repo: "sample-held", content: "unmatched" }),
+    ] };
+  });
+  const report = await evaluateCorpus({
+    root: benchRoot, corpus: "pooled", chunkers: ["naive"], ks: [1, 2], db, embed,
+  });
+  expect(report.settings).toMatchObject({
+    chunksPerChunker: { naive: 4 },
+    reposPerChunker: { naive: 3 },
+    distractorReposPerChunker: { naive: 1 },
+  });
+  expect(report.settings.queries.map(({ taskId }) => taskId)).toEqual(["sample-dev", "sample-held"]);
+  expect(db.query).toHaveBeenCalledWith(expect.stringContaining("embedding <=>"),
+    [vectorString(vector), "pooled", "naive", ["sample-dev", "sample-held", extra], 50]);
+  for (const ranker of ["embedding", "bm25"]) {
+    const [within, all] = report.details.filter((row) =>
+      row.taskId === "sample-dev" && row.ranker === ranker && row.filter === "source-only",
+    );
+    expect(within.atK[0]).toMatchObject({ hit: true, ownRepoChunks: 1, distractorChunks: 0 });
+    expect(all.atK).toMatchObject([
+      { hit: false, fileRecall: 0, distractorChunks: 1 },
+      { hit: true, fileRecall: 1, lineReciprocalRank: 0.5, fileReciprocalRank: 0.5, distractorChunks: 1 },
+    ]);
+  }
+  expect(report.summary.find((row) => row.split === "dev" && row.ranker === "bm25" &&
+    row.scope === "all-repos" && row.filter === "source-only" && row.k === 2,
+  )).toMatchObject({ n: 1, fileRecall: 1, lineMrr: 0.5, fileMrr: 0.5 });
+});
 it.each([
   { rows: [], message: "has no chunks for ast" },
   { rows: [inventory[2]], message: "has no ast chunks for task sample-held" },

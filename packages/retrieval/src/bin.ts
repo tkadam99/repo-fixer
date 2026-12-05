@@ -23,7 +23,7 @@ const defaultBench = fileURLToPath(
   new URL("../../../bench/tasks/", import.meta.url),
 );
 const usage = [
-  "Usage: retrieval index (--root <dir> | --bench) --chunker naive|ast --corpus <name> [--dry-run]",
+  "Usage: retrieval index (--root <dir> | --bench [--extra-root <dir>]...) --chunker naive|ast --corpus <name> [--dry-run]",
   '       retrieval search --corpus <name> --chunker naive|ast --query "<text>" [--k 5] [--repo <id>]',
   "       retrieval eval --corpus <name> [--chunkers naive,ast] [--rankers embedding,bm25] [--ks 1,3,5] [--json <path>]",
 ].join("\n");
@@ -44,6 +44,7 @@ function parseCommand(args: string[]) {
   const index = {
     chunker: { type: "string" },
     root: { type: "string" },
+    "extra-root": { type: "string", multiple: true },
     bench: { type: "boolean" },
     "dry-run": { type: "boolean" },
   } as const;
@@ -142,12 +143,18 @@ function parseCommand(args: string[]) {
     (values.root !== undefined && !values.root.trim())
   )
     throw new UsageError("Choose exactly one of --root or --bench.");
+  const extraRoots = values["extra-root"] ?? [];
+  if (extraRoots.length && !values.bench)
+    throw new UsageError("--extra-root requires --bench.");
+  if (extraRoots.some((root) => !root.trim()))
+    throw new UsageError("--extra-root requires a non-empty directory.");
   return {
     command,
     corpus,
     chunker,
     root: values.root,
     bench: values.bench ?? false,
+    extraRoots,
     dryRun: values["dry-run"] ?? false,
   } as const;
 }
@@ -273,6 +280,7 @@ export async function main(
         corpus: command.corpus,
         chunker: command.chunker === "ast" ? await initAst() : naiveChunker(),
         benchmark: command.bench,
+        extraRoots: command.extraRoots,
         dryRun: command.dryRun,
         db,
         embed: command.dryRun ? undefined : embed,

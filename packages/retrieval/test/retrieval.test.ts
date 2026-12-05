@@ -226,6 +226,80 @@ it("rolls back the replacement on an embedding failure", async () => {
   expect(release).toHaveBeenCalledWith(false);
 });
 
+it("indexes benchmark and extra repos in a single replacement transaction", async () => {
+  const root = join(tmp, "bench", "tasks");
+  const extra = join(tmp, "extra");
+  await write(root, "py-task/repo", "app.py", "benchmark body");
+  await write(root, "py-task", "metadata.py", "excluded from indexing");
+  await write(extra, "library", "app.py", "extra body");
+  const { query, db, embed } = fakeIndex();
+
+  expect(await indexCorpus({
+    root, benchmark: true, extraRoots: [extra], corpus: "pooled",
+    chunker: naiveChunker(), db, embed,
+  })).toEqual({ repos: 2, chunks: 2 });
+  expect(db.connect).toHaveBeenCalledTimes(1);
+  expect(query.mock.calls.map(([sql]) => String(sql).split(/[ \n]/, 1)[0]))
+    .toEqual(["BEGIN", "SELECT", "DELETE", "INSERT", "COMMIT"]);
+  expect(query.mock.calls[2][1]).toEqual(["pooled", "naive"]);
+  const values = query.mock.calls[3][1];
+  expect([values[1], values[12]]).toEqual(["py-task", "library"]);
+  expect(embed).toHaveBeenCalledExactlyOnceWith(["benchmark body", "extra body"]);
+});
+
+it("refuses duplicate repo IDs before embedding or replacing the corpus", async () => {
+  const root = join(tmp, "bench", "tasks");
+  const extra = join(tmp, "extra");
+  await write(root, "py-task/repo", "app.py", "benchmark body");
+  await write(extra, "py-task", "app.py", "extra body");
+  const { db, embed } = fakeIndex();
+  await expect(indexCorpus({
+    root, benchmark: true, extraRoots: [extra], corpus: "pooled",
+    chunker: naiveChunker(), db, embed,
+  })).rejects.toThrow("Duplicate repo ID across index roots: py-task.");
+  expect(db.connect).not.toHaveBeenCalled();
+  expect(embed).not.toHaveBeenCalled();
+});
+
+it("refuses an extra root inside bench/tasks, including a directory link", async () => {
+  const root = join(tmp, "bench", "tasks");
+  await write(root, "py-task/repo", "app.py", "benchmark body");
+  const inside = join(root, "py-task", "repo");
+  const alias = join(tmp, "alias");
+  await symlink(inside, alias, process.platform === "win32" ? "junction" : "dir");
+  for (const extra of [inside, alias]) {
+    await expect(indexCorpus({
+      root, benchmark: true, extraRoots: [extra], corpus: "pooled",
+      chunker: naiveChunker(), dryRun: true,
+    })).rejects.toThrow("Extra roots must be outside bench/tasks.");
+  }
+});
+
+it("accepts repeated extra roots and prints pooled dry-run labels and totals", async () => {
+  const root = join(tmp, "bench", "tasks");
+  const extraA = join(tmp, "extra-a");
+  const extraB = join(tmp, "extra-b");
+  await write(root, "py-task/repo", "app.py", "benchmark body");
+  await write(extraA, "library-a", "app.py", "extra body");
+  await write(extraB, "library-b", "app.py", "other extra body");
+  const stdout = vi.fn();
+  const makeDatabase = vi.fn();
+  const embed = vi.fn();
+  expect(await main([
+    "index", "--bench", "--extra-root", extraA, "--extra-root", extraB,
+    "--chunker", "naive", "--corpus", "pooled", "--dry-run",
+  ], { env: {}, benchRoot: root, stdout, makeDatabase, embed })).toBe(0);
+  expect(stdout.mock.calls).toEqual([
+    [expect.stringContaining('"py-task" (benchmark): 1 chunks')],
+    [expect.stringContaining('"library-a" (extra): 1 chunks')],
+    [expect.stringContaining('"library-b" (extra): 1 chunks')],
+    ["benchmark total: 1 repos, 1 chunks"],
+    ["extra total: 2 repos, 2 chunks"],
+  ]);
+  expect(makeDatabase).not.toHaveBeenCalled();
+  expect(embed).not.toHaveBeenCalled();
+});
+
 it("dry-runs the naive chunker without touching the model or database", async () => {
   await write(tmp, "project", "app.py", "abcdefg");
   const { db, embed } = fakeIndex();
@@ -282,6 +356,10 @@ it.each([
       "test",
     ],
     error: "Choose exactly one of --root or --bench.",
+  },
+  {
+    args: ["index", "--root", "x", "--extra-root", "y", "--chunker", "naive", "--corpus", "test"],
+    error: "--extra-root requires --bench.",
   },
   {
     args: ["index", "--bench", "--chunker", "naive"],

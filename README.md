@@ -2,7 +2,7 @@
 
 repo-fixer is an LLM agent that fixes bugs in small Python projects from symptom-only issue reports. The harness grades each proposed patch by running tests in a Docker sandbox with no network. The hand-built benchmark has 12 tasks.
 
-**Built** — Docker sandbox, LLM client with a disk cache and rate limiting, grading harness, 12-task benchmark, agent loop and toolbox, Postgres recording, agent CLI, opt-in `run_tests`, a local MCP server ([on npm](https://www.npmjs.com/package/@tkadam99/repo-fixer-mcp)), an issue-to-draft-PR command, and a local read-only dashboard over the recorded runs.
+**Built** — Docker sandbox, LLM client with a disk cache and rate limiting, grading harness, 12-task benchmark, agent loop and toolbox, Postgres recording, agent CLI, opt-in `run_tests`, a local MCP server ([on npm](https://www.npmjs.com/package/@tkadam99/repo-fixer-mcp)), an issue-to-draft-PR command, a local read-only dashboard over the recorded runs, and a standalone code retrieval package with a pgvector index, two chunkers, and offline evaluation.
 
 ## Results
 
@@ -65,6 +65,7 @@ flowchart LR
 | `tools`      | Shared workspace toolbox                                                                    |
 | `agent`      | CLI, prompts, and model-and-tool loop                                                       |
 | `mcp-server` | Local stdio server that exposes the shared toolbox to MCP clients                           |
+| `retrieval`  | Code indexing with naive and AST chunks, plus offline retrieval evaluation                   |
 
 See the [MCP server guide](packages/mcp-server/README.md) for setup and its host-command safety notes.
 
@@ -100,6 +101,55 @@ The `run-all` check verifies that the empty patch fails the target and the refer
 | `py-010-window-range`      | comparison-operator | easy       | dev     |
 | `py-011-free-shipping`     | boolean-logic       | medium     | dev     |
 | `py-012-stale-stock`       | cross-file-key      | hard       | heldout |
+
+## Code retrieval (offline evaluation)
+
+The retrieval package indexes source code and ranks chunks for a query. It compares naive windows with Python AST chunks and compares embedding search with BM25 keyword search. The offline evaluation asks whether the search ranks the code touched by a reference fix near the top. Agent integration is planned.
+
+The `pooled` corpus combines the 12 benchmark repos with three local distractor repos containing 7,585 nonblank Python lines. The naive index contains 412 chunks (69 benchmark and 343 distractor chunks). The AST index contains 920 chunks in the pool and 293 in the benchmark-only index. There were no missing gold files across 192 detail rows and none of the 12 queries was truncated. The test run on 2026-12-05 recorded 592 passing tests and 1 skipped across 29 files.
+
+`Xenova/all-MiniLM-L6-v2` runs on CPU through `@huggingface/transformers` 3.8.1 and produces 384-dimensional embeddings stored in pgvector on PostgreSQL 16 with an HNSW cosine index. The original plan was to prefix AST chunks with the path and signature. Both chunkers embed source text alone so the comparison uses the same input format. Python AST parsing uses `web-tree-sitter` and `tree-sitter-wasms`. JavaScript, TypeScript, and files with syntax errors use naive windows of up to 1,200 characters with 200 characters of overlap.
+
+I used the planned fallback of 12 issue queries in place of 40. Each query is capped at 2,000 characters, and the gold ranges are the old-side hunk lines in `reference.patch`. Hit@k requires an overlapping range in a gold file, while file-hit@k checks only the file. The within-repo scope searches the task's repo. The all-repos scope searches the pool. The source-only filter excludes paths with a `tests` segment.
+
+The BM25 baseline was fixed before seeing the results. It splits on non-alphanumerics, underscores, and camelCase, lowercases tokens, and drops tokens shorter than two characters. It uses no stopword list or stemming. BM25 computes statistics across the corpus per chunker with `k1 = 1.2` and `b = 0.75`, and ranks every chunk with a positive score. Embedding search takes the top 50 candidates. I did not tune either ranker after seeing the results.
+
+### Source-only results at k=5
+
+The hit, file-hit, MRR, and character columns use all repos (n=12). The final column uses only the task's own repo.
+
+| Chunker + ranker | Hit | File hit | Line MRR | File MRR | Mean characters | Within-repo hit |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Naive + embedding | 9/12 | 9/12 | 0.653 | 0.653 | 3,690.7 | 12/12 |
+| AST + embedding | 8/12 | 9/12 | 0.500 | 0.646 | 1,128.8 | 11/12 |
+| Naive + BM25 | 4/12 | 4/12 | 0.292 | 0.292 | 4,879.2 | 11/12 |
+| AST + BM25 | 4/12 | 4/12 | 0.229 | 0.236 | 3,568.5 | 8/12 |
+
+| Chunker + ranker | All-repos dev hit (n=9) | All-repos held-out hit (n=3) |
+| --- | ---: | ---: |
+| Naive + embedding | 7/9 | 2/3 |
+| AST + embedding | 6/9 | 2/3 |
+| Naive + BM25 | 3/9 | 1/3 |
+| AST + BM25 | 3/9 | 1/3 |
+
+- Across the pool, embeddings hit 8 or 9 of 12 and BM25 hit 4 of 12, a gap of 4 to 5 tasks, with distractors filling 4 or 5 of the top 5 naive BM25 slots for `py-005`, `py-007`, `py-008`, and `py-012`.
+- Naive and AST were within one task on hit@5, and AST returned about 30% as much text as naive with embeddings.
+- Excluding `tests/` changed within-repo naive embedding hit@1 from 2/12 to 9/12, which is consistent with issue wording resembling test names.
+- The dev and held-out splits favored embeddings in this run, and the three held-out tasks are too few to support a conclusion.
+
+- [schedule](https://github.com/dbader/schedule) (MIT), commit 82a43db1b938d8fdf60103bd41f329e06c8d3651
+- [python-slugify](https://github.com/un33k/python-slugify) (MIT), commit 061663bad46b2b2f765a7f46c9a3fb8e3bddf288
+- [humanize](https://github.com/python-humanize/humanize) (MIT), commit 8faaddc54607624e0acf3bce59f85b400969db24
+
+Each repo was cloned with `--depth 1` into Git-ignored `corpus-extra/`, outside the committed tree, and you can reproduce the pooled corpus by cloning each repo into `corpus-extra/` and running `git checkout <commit>`.
+
+See the [retrieval package guide](packages/retrieval/README.md) for commands and metric definitions.
+
+### Retrieval limits
+
+- The comparison used 12 queries, three distractor repos, Python only, one embedding model, my untuned BM25 implementation, and one run per setup.
+- It measures whether retrieval returns the right code. Agent fix rates still need to be measured.
+- Held-out tasks appear in this offline evaluation. I will choose the agent's retrieval setup from dev results only.
 
 ## Agent and sandbox safety
 
@@ -228,7 +278,7 @@ A real run: the agent read [issue #1](https://github.com/tkadam99/repo-fixer-dem
 ## Roadmap (planned)
 
 - A few unseen, harder benchmark tasks, kept private until evaluated
-- AST-aware retrieval, compared against the existing search tools
+- Connect retrieval to the agent as a tool and compare resolve rate with and without it on dev, then once on held-out.
 - CI gate (deterministic checks first)
 
 ## What I would do differently
@@ -238,3 +288,4 @@ A real run: the agent read [issue #1](https://github.com/tkadam99/repo-fixer-dem
 - Add checks for behavior outside the target case so narrow patches are easier to detect.
 - Set the round budget before measuring the final configuration and apply it consistently across tasks.
 - Add `run_tests` and its prompt line as separate experiments, and check how much of a cached experiment can differ from the baseline before reading its result.
+- Hand-label more retrieval queries than the 12 used here.
