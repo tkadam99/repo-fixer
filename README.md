@@ -2,7 +2,7 @@
 
 repo-fixer is an LLM agent that fixes bugs in small Python projects from symptom-only issue reports. The harness grades each proposed patch by running tests in a Docker sandbox with no network. The hand-built benchmark has 12 tasks.
 
-**Built** — Docker sandbox, LLM client with a disk cache and rate limiting, grading harness, 12-task benchmark, agent loop and toolbox, Postgres recording, agent CLI, opt-in `run_tests`, a local MCP server ([on npm](https://www.npmjs.com/package/@tkadam99/repo-fixer-mcp)), an issue-to-draft-PR command, a local read-only dashboard over the recorded runs, and a standalone code retrieval package with a pgvector index, two chunkers, and offline evaluation.
+**Built**. Docker sandbox, LLM client with a disk cache and rate limiting, grading harness, 12-task benchmark, agent loop and toolbox, Postgres recording, agent CLI, opt-in `run_tests`, a local MCP server ([on npm](https://www.npmjs.com/package/@tkadam99/repo-fixer-mcp)), an issue-to-draft-PR command, a local read-only dashboard over the recorded runs, a standalone code retrieval package with a pgvector index, two chunkers, and offline evaluation, and an opt-in `retrieve_code` agent tool.
 
 ## Results
 
@@ -116,7 +116,7 @@ The `run-all` check verifies that the empty patch fails the target and the refer
 | `py-011-free-shipping`     | boolean-logic       | medium     | dev     |
 | `py-012-stale-stock`       | cross-file-key      | hard       | heldout |
 
-## Code retrieval (offline evaluation)
+## Code retrieval
 
 The retrieval package indexes source code and ranks chunks for a query. It compares naive windows with Python AST chunks and compares embedding search with BM25 keyword search. The offline evaluation asks whether the search ranks the code touched by a reference fix near the top.
 
@@ -153,11 +153,13 @@ The hit, file-hit, MRR, and character columns use all repos (n=12). The final co
 - Excluding `tests/` changed within-repo naive embedding hit@1 from 2/12 to 9/12, which is consistent with issue wording resembling test names.
 - The dev and held-out splits favored embeddings in this run, and the three held-out tasks are too few to support a conclusion.
 
+Distractor repos, all MIT:
+
 - [schedule](https://github.com/dbader/schedule) (MIT), commit 82a43db1b938d8fdf60103bd41f329e06c8d3651
 - [python-slugify](https://github.com/un33k/python-slugify) (MIT), commit 061663bad46b2b2f765a7f46c9a3fb8e3bddf288
 - [humanize](https://github.com/python-humanize/humanize) (MIT), commit 8faaddc54607624e0acf3bce59f85b400969db24
 
-Each repo was cloned with `--depth 1` into Git-ignored `corpus-extra/`, outside the committed tree, and you can reproduce the pooled corpus by cloning each repo into `corpus-extra/` and running `git checkout <commit>`.
+To reproduce the pooled corpus, use `git init` to create a repo folder under Git-ignored `corpus-extra/` for each distractor. In each folder, run `git remote add origin <repo-url>`, `git fetch --depth 1 origin <commit>`, and `git checkout FETCH_HEAD`.
 
 See the [retrieval package guide](packages/retrieval/README.md) for commands and metric definitions.
 
@@ -219,7 +221,7 @@ npm run agent -- run --task py-001-pagination --prompt v3 --run-tests --max-roun
 npm run agent -- run-dev --prompt v3 --run-tests --namespace local-dev
 ```
 
-`--prompt` selects `v1`, `v2`, or `v3`. `--run-tests` enables sandboxed test feedback. `--namespace` labels Postgres runs and `--no-db` skips recording. `--max-rounds` and `--allow-held-out` apply only to `run`. Both commands use a 12-round cap by default.
+`--prompt` versions `v1` through `v3` work as before. `v4` adds a retrieval-first instruction and requires `--retrieval`, which enables the opt-in `retrieve_code` tool (see [Code retrieval](#code-retrieval)). `--run-tests` enables sandboxed test feedback. `--namespace` labels Postgres runs and `--no-db` skips recording. `--max-rounds` and `--allow-held-out` apply only to `run`. Both commands use a 12-round cap by default.
 
 ## Issue to PR
 
