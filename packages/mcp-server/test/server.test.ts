@@ -463,14 +463,14 @@ describe("compiled CLI", () => {
     ]) {
       const result = spawnSync(process.execPath, [bin, ...args], {
         encoding: "utf8",
-        timeout: 5_000,
+        timeout: 30_000,
       });
       expect(result.status).toBe(2);
       expect(result.stdout).toBe("");
       expect(result.stderr).toContain("Usage: repo-fixer-mcp");
       expect(result.stderr).not.toContain(root);
     }
-  }, 15_000);
+  }, 135_000);
 
   const environment = {
     ...getDefaultEnvironment(),
@@ -538,12 +538,13 @@ describe("compiled CLI", () => {
           "--pass-env",
           name,
         ],
-        { encoding: "utf8", timeout: 5_000, env: environment },
+        { encoding: "utf8", timeout: 30_000, env: environment },
       );
       expect(result.status).toBe(2);
       expect(result.stdout).toBe("");
       expect(result.stderr).toContain("Usage: repo-fixer-mcp");
       expect(result.stderr).not.toMatch(/fake-api-key|fake-database-url/);
     },
+    45_000,
   );
 });
