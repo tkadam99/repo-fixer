@@ -47,7 +47,7 @@ The average-round differences fit within the 1 to 2 round gaps seen between runs
 
 - The benchmark covers 12 Python tasks and one model. Each configuration has one run per task, with the disclosed `py-012` and `py-001` retries. Temperature 0 and cached replays give no estimate of run-to-run variance.
 - The first MCP `py-001` attempt (`exp-mcp`) had a grader infrastructure error and produced no verdict. The retry (`exp-mcp-retry`) reached the 12-round limit and produced a passing patch. The MCP score uses that retry's verdict.
-- In two identical py-001 runs, rounds 1-5 replayed from the cache and round 6 was a live call both times, so the round-6 request differed. The likely cause is variable text in the round-5 run_tests result (unconfirmed: stored steps truncate tool results to 500 characters). Runs with --run-tests therefore do not replay fully from the cache.
+- Before the fix, two identical `py-001` runs replayed rounds 1 through 5 and made a live call in round 6 because pytest's elapsed time changed the test result sent to the model. `run_tests` now strips that elapsed time, and a repeat of `py-001` replayed all 10 rounds. Other tasks are unchecked.
 - The `run_tests` tool and the prompt line telling the agent to use it were added together, so I cannot say which one fixed `py-003`.
 - The round-warning experiment replayed 77 of its 79 rounds from the cache, because the warning appears only near the round limit. Only the two runs that reached the cap made a live call.
 - The final configuration was chosen on dev, so its dev results are optimistic.
@@ -261,7 +261,7 @@ Only dev tasks are eligible to run through the Postgres queue. The worker runs o
 
 Set `QUEUE_ROLE_PASSWORD` in the shell and run `npm run db:queue` after applying the database schema and creating `dashboard_ro`. Follow the [dashboard guide](apps/dashboard/README.md#run-queue-and-worker) for setup. `WORKER_DAILY_CALL_BUDGET` defaults to 300 recorded non-cached model calls over the preceding 24 hours. The worker adds the requested round cap to that count before deciding whether to start a run.
 
-**Replay caveat.** In three dashboard runs with Run tests enabled, cached responses lasted through the first `run_tests` call, and later rounds made live model calls. Run-specific text in the test result changes the subsequent requests and breaks cache matching. Pytest timing is one example of variable text, and these observations did not isolate timing as the cause.
+**Replay caveat.** In three dashboard runs recorded before the fix, cached responses lasted through the first `run_tests` call, and later rounds made live model calls. After `run_tests` began stripping pytest's elapsed time from the result sent to the model, a repeat of `py-001` replayed all 10 rounds. Other tasks are unchecked, and requests cached before the fix stop matching after the first test result because they still contain the old timing text.
 
 ### Demo: start a run from the dashboard
 
