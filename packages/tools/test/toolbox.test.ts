@@ -106,6 +106,62 @@ test("only exposes run_tests when configured and accepts no arguments", async ()
   });
 });
 
+test.each([
+  {
+    name: "passing suite",
+    before: "............ [100%]\n",
+    counts: "12 passed",
+  },
+  {
+    name: "failed assertion",
+    before: [
+      "F........... [100%]",
+      "=================================== FAILURES ===================================",
+      "_____________________________________ test_value _____________________________________",
+      ">       assert actual == expected",
+      "E       AssertionError: expected a result in 0.20s",
+      "tests/test_value.py:5: AssertionError",
+      "=========================== short test summary info ============================",
+      "FAILED tests/test_value.py::test_value - AssertionError: expected a result in 0.20s",
+      "",
+    ].join("\n"),
+    counts: "1 failed, 11 passed",
+  },
+  {
+    name: "collection error",
+    before: [
+      "==================================== ERRORS ====================================",
+      "___________________ ERROR collecting tests/test_value.py ____________________",
+      "E   ModuleNotFoundError: No module named 'app'",
+      "!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!",
+      "",
+    ].join("\n"),
+    counts: "1 error",
+  },
+])("removes pytest summary timing for a $name", async ({ before, counts }) => {
+  const runTests = vi.fn<() => Promise<string>>()
+    .mockResolvedValueOnce(`${before}${counts} in 0.20s\n`)
+    .mockResolvedValueOnce(`${before}${counts} in 1.34s (0:00:01)\n`);
+  const tools = createToolbox({ workspaceDir, protectedPaths: [], runTests });
+  const first = await tools.execute(call("run_tests"));
+  expect(first).toEqual({ isError: false, content: `${before}${counts}\n` });
+  expect(await tools.execute(call("run_tests"))).toEqual(first);
+});
+
+test("removes pytest elapsed time before capping the output tail", async () => {
+  const summary = "===== 10 passed =====\n";
+  const tools = createToolbox({
+    workspaceDir,
+    protectedPaths: [],
+    limits: { maxOutputChars: summary.length },
+    runTests: async () => "===== 10 passed in 0.20s (0:00:00) =====\n",
+  });
+  expect(await tools.execute(call("run_tests"))).toEqual({
+    isError: false,
+    content: summary,
+  });
+});
+
 test("allows four suite calls and refuses the fifth", async () => {
   const runTests = vi.fn(async () => "1 passed");
   const tools = createToolbox({ workspaceDir, protectedPaths: [], runTests });

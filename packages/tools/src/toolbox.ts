@@ -116,6 +116,15 @@ type Arguments<Name extends ToolName> = {
 class ToolError extends Error {}
 class UnreadableTextError extends ToolError {}
 
+function stripPytestElapsedTime(output: string): string {
+  const count = String.raw`\d+ (?:passed|failed|skipped|deselected|xfailed|xpassed|warnings?|errors?)`;
+  const summary = new RegExp(
+    String.raw`^((?:=+ )?(?:${count}(?:, ${count})*|no tests ran)) in \d+(?:\.\d+)?s(?: \(\d+:\d{2}:\d{2}\))?(?=[ \t]*(?:=+[ \t]*)?\r?$)`,
+    "gm",
+  );
+  return output.replace(summary, "$1");
+}
+
 function definitions(
   includeRunTests: boolean,
   includeSearchSymbols: boolean,
@@ -545,7 +554,7 @@ export function createToolbox({
       if (testRuns >= 4) throw new ToolError("run_tests limit reached.");
       testRuns += 1;
       try {
-        return await runTests();
+        return stripPytestElapsedTime(await runTests());
       } catch {
         throw new ToolError("Could not run tests.");
       }
