@@ -15,6 +15,7 @@ import {
   agentRunMeta,
   agentStepRecord,
   recordAgentRun,
+  redactAgentConfig,
   redactVerdict,
 } from "./record.js";
 import { createRedactor, redactTask, safeReason } from "./redact.js";
@@ -34,9 +35,11 @@ export interface CliDeps {
 }
 
 const bench = fileURLToPath(new URL("../../../bench/tasks/", import.meta.url));
+const retrievalUsage =
+  "[--retrieval [--retrieval-chunker naive|ast] [--retrieval-corpus <name>]]";
 const usage = [
-  "Usage: agent run --task <id> [--prompt v1|v2|v3] [--round-warning] [--run-tests] [--tools direct|mcp] [--max-rounds N] [--namespace X] [--no-db] [--live] [--allow-held-out] [--json]",
-  "       agent run-dev [--prompt v1|v2|v3] [--round-warning] [--run-tests] [--tools direct|mcp] [--namespace X] [--no-db] [--json]",
+  `Usage: agent run --task <id> [--prompt v1|v2|v3|v4] [--round-warning] [--run-tests] [--tools direct|mcp] [--max-rounds N] [--namespace X] [--no-db] [--live] [--allow-held-out] [--json] ${retrievalUsage}`,
+  `       agent run-dev [--prompt v1|v2|v3|v4] [--round-warning] [--run-tests] [--tools direct|mcp] [--namespace X] [--no-db] [--json] ${retrievalUsage}`,
   fixIssueUsage,
 ].join("\n");
 
@@ -48,6 +51,9 @@ function parseCommand(args: string[]) {
     prompt: { type: "string" },
     "round-warning": { type: "boolean" },
     "run-tests": { type: "boolean" },
+    retrieval: { type: "boolean" },
+    "retrieval-chunker": { type: "string" },
+    "retrieval-corpus": { type: "string" },
     tools: { type: "string" },
     namespace: { type: "string" },
     "no-db": { type: "boolean" },
@@ -99,13 +105,30 @@ function parseCommand(args: string[]) {
   if (tools !== "direct" && tools !== "mcp")
     throw new Error("--tools must be direct or mcp.");
   const toolMode: "direct" | "mcp" = tools;
+  if (
+    !values.retrieval &&
+    (values["retrieval-chunker"] !== undefined ||
+      values["retrieval-corpus"] !== undefined)
+  )
+    throw new Error(
+      "--retrieval-chunker and --retrieval-corpus require --retrieval.",
+    );
+  const chunker = values["retrieval-chunker"] ?? "ast";
+  if (chunker !== "naive" && chunker !== "ast")
+    throw new Error("--retrieval-chunker must be naive or ast.");
+  const corpus = (values["retrieval-corpus"] ?? "benchmark").trim();
+  if (!corpus) throw new Error("--retrieval-corpus must be non-empty.");
+  const prompt = getPrompt(values.prompt ?? "v1");
+  if (prompt.version === "v4" && !values.retrieval)
+    throw new Error("--prompt v4 requires --retrieval.");
   return {
     taskId,
     maxRounds,
-    prompt: getPrompt(values.prompt ?? "v1"),
+    prompt,
     roundWarning: values["round-warning"] ?? false,
     runTests: values["run-tests"] ?? false,
     toolMode,
+    retrieval: values.retrieval ? ({ chunker, corpus } as const) : undefined,
     namespace: values.namespace ?? "agent",
     noDb: values["no-db"] ?? false,
     live: values.live ?? false,
@@ -164,8 +187,9 @@ export async function main(
   let db: Database | undefined;
   let exitCode = 0;
   const model = process.env.LLM_MODEL?.trim() ?? "";
-  const { maxRounds, prompt, roundWarning, runTests, toolMode, namespace } =
-    options;
+  const {
+    maxRounds, prompt, roundWarning, runTests, toolMode, namespace, retrieval,
+  } = options;
 
   async function evaluate(task: LoadedTask, llm: LlmClient): Promise<number> {
     let result: AgentResult | undefined;
@@ -177,7 +201,12 @@ export async function main(
       namespace: redact(namespace),
       model: redact(model),
       promptVersion: redact(prompt.version),
-      config: { maxRounds, roundWarning, runTests, toolMode },
+      config: {
+        maxRounds, roundWarning, runTests, toolMode,
+        ...(retrieval && {
+          retrieval: { enabled: true, ...retrieval, corpus: redact(retrieval.corpus) },
+        }),
+      },
     };
     try {
       if (liveDb)
@@ -191,6 +220,7 @@ export async function main(
         runTests,
         toolMode,
         maxRounds,
+        ...(retrieval && { retrieval }),
         ...(liveDb &&
           liveRunId && {
             onStep: (step: AgentStep) =>
@@ -273,8 +303,9 @@ export async function main(
                 tokensOut: result.tokensOut,
                 modelCalls: result.modelCalls,
                 cachedCalls: result.cachedCalls,
-                config: result.config,
+                config: redactAgentConfig(result.config, redact),
               }),
+              ...(!result && retrieval && { config: initialMeta.config }),
             },
           );
         } catch (recordError) {

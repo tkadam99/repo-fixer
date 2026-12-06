@@ -8,9 +8,9 @@
     "packages/llm",
     "packages/tools",
     "packages/harness",
+    "packages/retrieval",
     "packages/agent",
     "packages/mcp-server",
-    "packages/retrieval",
     "packages/*",
     "apps/*"
   ],

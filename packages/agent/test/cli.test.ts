@@ -303,7 +303,7 @@ test("treats usage errors and grader infrastructure verdicts as exit 2", async (
   for (const argv of [
     [],
     ["run"],
-    [...single, "--prompt", "v4"],
+    [...single, "--prompt", "v5"],
     [...single, "--max-rounds", "0"],
   ]) {
     expect(await main(argv, deps)).toBe(2);
@@ -377,6 +377,101 @@ test("grades and records a partial patch after an LLM failure, then exits 2", as
     expect.objectContaining({ stopReason: "llm_error" }),
   );
   expect(stderr).toContain("Model request failed for sample.");
+});
+
+test.each([
+  { args: single, flags: [], chunker: "ast", corpus: "benchmark" },
+  { args: ["run-dev"], flags: ["--retrieval-chunker", "naive", "--retrieval-corpus", "pooled"], chunker: "naive", corpus: "pooled" },
+] as const)("passes retrieval flags through and records them for $args", async ({ args, flags, chunker, corpus }) => {
+  const { deps, db } = fixture();
+  const retrieval = { enabled: true as const, chunker, corpus };
+  const enabledConfig = { ...config, retrieval };
+  deps.runAgent.mockResolvedValue({ ...result, config: enabledConfig });
+  expect(await main([...args, "--retrieval", ...flags], deps)).toBe(0);
+  for (const [options] of deps.runAgent.mock.calls)
+    expect(options.retrieval).toEqual({ chunker, corpus });
+  for (const [, , meta] of db.recordRun.mock.calls)
+    expect(meta?.config).toEqual(enabledConfig);
+});
+
+test("leaves retrieval out of default agent options and all default recorded configs", async () => {
+  const { deps, db } = fixture();
+  expect(await main(single, deps)).toBe(0);
+  expect(deps.runAgent.mock.calls[0][0]).not.toHaveProperty("retrieval");
+  expect(db.recordRun.mock.calls[0][2]?.config).toEqual(config);
+});
+
+test.for([single, ["run-dev"]])(
+  "allows prompt v4 with retrieval for %j",
+  async (args) => {
+    const { deps } = fixture();
+    expect(await main([...args, "--prompt", "v4", "--retrieval"], deps)).toBe(0);
+    expect(deps.runAgent).toHaveBeenCalled();
+    for (const [options] of deps.runAgent.mock.calls) {
+      expect(options).toMatchObject({
+        prompt: { version: "v4" },
+        retrieval: { chunker: "ast", corpus: "benchmark" },
+      });
+    }
+  },
+);
+
+test.for([single, ["run-dev"]])(
+  "rejects prompt v4 without retrieval for %j",
+  async (args) => {
+    const { deps, stderr } = fixture();
+    expect(await main([...args, "--prompt", "v4"], deps)).toBe(2);
+    expect(stderr.join("\n")).toContain("--prompt v4 requires --retrieval.");
+    expect(stderr.join("\n")).toContain("[--prompt v1|v2|v3|v4]");
+    expect(deps.runAgent).not.toHaveBeenCalled();
+    expect(deps.createClient).not.toHaveBeenCalled();
+  },
+);
+
+test("still rejects unknown prompt versions with retrieval enabled", async () => {
+  const { deps, stderr } = fixture();
+  expect(await main([...single, "--prompt", "v5", "--retrieval"], deps)).toBe(2);
+  expect(stderr.join("\n")).toContain('Unknown prompt version "v5"');
+  expect(deps.runAgent).not.toHaveBeenCalled();
+});
+
+test("keeps prompt v4 unavailable to fix-issue", async () => {
+  const { deps, stderr } = fixture();
+  expect(
+    await main(
+      [
+        "fix-issue",
+        "--issue",
+        "https://github.com/example/project/issues/1",
+        "--prompt",
+        "v4",
+      ],
+      deps,
+    ),
+  ).toBe(2);
+  expect(stderr.join("\n")).toContain('Unknown prompt version "v4"');
+  expect(deps.runAgent).not.toHaveBeenCalled();
+});
+
+test("includes retrieval in live start and finish metadata", async () => {
+  const { deps, db } = fixture();
+  const retrieval = { enabled: true as const, chunker: "ast" as const, corpus: "benchmark" };
+  deps.runAgent.mockResolvedValue({ ...result, config: { ...config, retrieval } });
+  expect(await main([...single, "--retrieval", "--live"], deps)).toBe(0);
+  expect(db.startRun.mock.calls[0][1]?.config).toMatchObject({ retrieval });
+  expect(db.finishRun.mock.calls[0][2]?.config).toMatchObject({ retrieval });
+});
+
+test.each([
+  ["--retrieval-chunker", "ast"],
+  ["--retrieval-corpus", "benchmark"],
+  ["--retrieval", "--retrieval-chunker", "other"],
+  ["--retrieval", "--retrieval-corpus", " "],
+].map((flags) => ({ flags })))("rejects invalid retrieval flags $flags and shows usage", async ({ flags }) => {
+  const { deps, stderr } = fixture();
+  expect(await main([...single, ...flags], deps)).toBe(2);
+  expect(stderr.join("\n")).toContain("[--retrieval [--retrieval-chunker naive|ast] [--retrieval-corpus <name>]]");
+  expect(deps.runAgent).not.toHaveBeenCalled();
 });
 
 test("grades then records the run and its steps with the effective metadata", async () => {

@@ -2,11 +2,13 @@ import { readdir, readFile } from "node:fs/promises";
 import { runWorkspaceSuite } from "@repo-fixer/harness";
 import type { LoadedTask } from "@repo-fixer/harness";
 import type { LlmClient, Message, ToolCall } from "@repo-fixer/llm";
+import type { RepoRetrievalOptions, RepoRetriever } from "@repo-fixer/retrieval";
 import { defaultPrompt } from "./prompts.js";
 import { startSession } from "./session.js";
 import type { Session } from "./session.js";
 import { createToolbox, type ToolResult } from "@repo-fixer/tools";
 import { createMcpToolbox } from "./mcp-tools.js";
+import { withRetrievalTool } from "./retrieval-tool.js";
 
 export type StopReason =
   "submitted" | "no_tool_calls" | "round_limit" | "tool_errors" | "llm_error";
@@ -44,6 +46,8 @@ export interface AgentOptions {
   protectedPaths?: readonly string[];
   tmpRoot?: string;
   onStep?: (step: AgentStep) => void | Promise<void>;
+  retrieval?: Omit<RepoRetrievalOptions, "repo">;
+  openRetrieval?: (options: RepoRetrievalOptions) => Promise<RepoRetriever>;
 }
 
 export interface AgentResult {
@@ -62,6 +66,7 @@ export interface AgentResult {
     roundWarning: boolean;
     runTests: boolean;
     toolMode: "direct" | "mcp";
+    retrieval?: { enabled: true; chunker: "ast" | "naive"; corpus: string };
   };
   errorMessage?: string;
   stepWarning?: string;
@@ -132,7 +137,14 @@ export async function runAgent(options: AgentOptions): Promise<AgentResult> {
 
   let session: Session | undefined;
   let mcpToolbox: Awaited<ReturnType<typeof createMcpToolbox>> | undefined;
+  let retrieval: RepoRetriever | undefined;
   try {
+    if (options.retrieval) {
+      const open =
+        options.openRetrieval ??
+        (await import("@repo-fixer/retrieval")).openRepoRetrieval;
+      retrieval = await open({ ...options.retrieval, repo: task.id });
+    }
     session = await openSession(task, { tmpRoot });
     const { workspaceDir } = session;
     const toolOptions = {
@@ -142,13 +154,16 @@ export async function runAgent(options: AgentOptions): Promise<AgentResult> {
     const runSuite = runTests
       ? () => runWorkspaceSuite(task, workspaceDir, { tmpRoot })
       : undefined;
-    const toolbox =
+    const baseToolbox =
       toolMode === "mcp"
         ? (mcpToolbox = await createMcpToolbox({
             ...toolOptions,
             extraTools: runSuite,
           }))
         : createToolbox({ ...toolOptions, runTests: runSuite });
+    const toolbox = retrieval
+      ? withRetrievalTool(baseToolbox, retrieval)
+      : baseToolbox;
 
     const [issueText, topLevel] = await Promise.all([
       readFile(task.issuePath, "utf8"),
@@ -320,6 +335,9 @@ export async function runAgent(options: AgentOptions): Promise<AgentResult> {
         roundWarning,
         runTests,
         toolMode,
+        ...(options.retrieval && {
+          retrieval: { enabled: true as const, ...options.retrieval },
+        }),
       },
       ...(errorMessage ? { errorMessage } : {}),
       ...(stepRecordingFailed
@@ -330,7 +348,11 @@ export async function runAgent(options: AgentOptions): Promise<AgentResult> {
     try {
       await mcpToolbox?.close();
     } finally {
-      await session?.cleanup();
+      try {
+        await session?.cleanup();
+      } finally {
+        await retrieval?.close();
+      }
     }
   }
 }

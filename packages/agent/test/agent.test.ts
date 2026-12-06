@@ -532,6 +532,47 @@ test("cleans up the workspace when MCP setup is followed by an issue read failur
   expect(llm.complete).not.toHaveBeenCalled();
 });
 
+test.each(["direct", "mcp"] as const)("appends retrieval after run_tests and executes it locally in %s mode", async (toolMode) => {
+  const task = await fixture();
+  const llm = scriptedClient(
+    completion([tool("lookup", "retrieve_code", { query: "find value" })]),
+    completion([submit]),
+  );
+  const search = vi.fn().mockResolvedValue([]);
+  const close = vi.fn();
+  const openRetrieval = vi.fn().mockResolvedValue({ search, close });
+  const retrieval = { corpus: "benchmark", chunker: "ast" } as const;
+  const result = await runAgent({ task, llm, tmpRoot, toolMode, runTests: true, retrieval, openRetrieval });
+  expect(llm.requests[0].tools?.slice(-2).map(({ name }) => name)).toEqual(["run_tests", "retrieve_code"]);
+  expect(openRetrieval).toHaveBeenCalledExactlyOnceWith({ ...retrieval, repo: task.id });
+  expect(search).toHaveBeenCalledExactlyOnceWith("find value", 5);
+  expect(result.config.retrieval).toEqual({ enabled: true, ...retrieval });
+  expect(close).toHaveBeenCalledTimes(1);
+});
+
+test("stops on a missing retrieval index before the model is called", async () => {
+  const task = await fixture();
+  const llm = scriptedClient();
+  const openRetrieval = vi.fn().mockRejectedValue(new Error(
+    "Build the index with: npm run retrieval -- index --bench --chunker ast --corpus benchmark",
+  ));
+  await expect(runAgent({
+    task, llm, tmpRoot, openRetrieval, retrieval: { corpus: "benchmark", chunker: "ast" },
+  })).rejects.toThrow("npm run retrieval -- index");
+  expect(llm.complete).not.toHaveBeenCalled();
+});
+
+test("closes the retrieval connection when run setup fails", async () => {
+  const task = { ...(await fixture()), issuePath: join(tmpRoot, "missing.md") };
+  const close = vi.fn();
+  await expect(runAgent({
+    task, llm: scriptedClient(), tmpRoot,
+    openRetrieval: vi.fn().mockResolvedValue({ search: vi.fn(), close }),
+    retrieval: { corpus: "benchmark", chunker: "ast" },
+  })).rejects.toMatchObject({ code: "ENOENT" });
+  expect(close).toHaveBeenCalledTimes(1);
+});
+
 test("run_tests sees the py-003 failure with original tests and pytest configuration", async ({
   skip,
 }) => {

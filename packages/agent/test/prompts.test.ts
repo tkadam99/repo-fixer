@@ -8,6 +8,8 @@ const v1Text = [
   "Copy old_string exactly as it appears in the file, without line-number prefixes.",
   "Call submit when finished. If you cannot find the cause, say so and submit nothing.",
 ].join("\n");
+const runTestsText =
+  "After editing, call run_tests to check your change, and fix any failures it reports.";
 
 test("preserves the exact v1 prompt as the default", () => {
   expect(prompts.v1).toEqual({ version: "v1", text: v1Text });
@@ -26,18 +28,28 @@ test("adds only the test-reading instruction before the final line in v2", () =>
 
 test("adds only the test-running instruction before the final line in v3", () => {
   const lines = v1Text.split("\n");
-  lines.splice(
-    -1,
-    0,
-    "After editing, call run_tests to check your change, and fix any failures it reports.",
-  );
+  lines.splice(-1, 0, runTestsText);
   expect(prompts.v3).toEqual({ version: "v3", text: lines.join("\n") });
 });
 
-test.each(["v1", "v2", "v3"] as const)("looks up the %s prompt", (version) => {
-  expect(getPrompt(version)).toBe(prompts[version]);
+test("adds only the retrieval instruction before the test-running instruction in v4", () => {
+  const lines = v1Text.split("\n");
+  lines.splice(
+    -1,
+    0,
+    "Start by calling retrieve_code with a short description of the reported behavior to find the relevant code, then read the files it points to.",
+    runTestsText,
+  );
+  expect(prompts.v4).toEqual({ version: "v4", text: lines.join("\n") });
 });
 
+test.each(["v1", "v2", "v3", "v4"] as const)(
+  "looks up the %s prompt",
+  (version) => {
+    expect(getPrompt(version)).toBe(prompts[version]);
+  },
+);
+
 test("rejects an unknown version with the fixed error message", () => {
-  expect(() => getPrompt("v4")).toThrow(/^Unknown prompt version "v4"$/);
+  expect(() => getPrompt("v5")).toThrow(/^Unknown prompt version "v5"$/);
 });

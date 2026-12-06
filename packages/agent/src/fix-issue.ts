@@ -63,6 +63,7 @@ function parseFixIssue(args: string[], token: string | undefined) {
     (!values.base || values.base.startsWith("-"))
   )
     throw new Error("Invalid base branch.");
+  if (values.prompt === "v4") throw new Error('Unknown prompt version "v4"');
   return {
     values,
     issue,

@@ -6,6 +6,8 @@ const instructions = [
 ];
 const finish =
   "Call submit when finished. If you cannot find the cause, say so and submit nothing.";
+const runTests =
+  "After editing, call run_tests to check your change, and fix any failures it reports.";
 
 export const prompts = {
   v1: { version: "v1", text: [...instructions, finish].join("\n") },
@@ -19,9 +21,14 @@ export const prompts = {
   },
   v3: {
     version: "v3",
+    text: [...instructions, runTests, finish].join("\n"),
+  },
+  v4: {
+    version: "v4",
     text: [
       ...instructions,
-      "After editing, call run_tests to check your change, and fix any failures it reports.",
+      "Start by calling retrieve_code with a short description of the reported behavior to find the relevant code, then read the files it points to.",
+      runTests,
       finish,
     ].join("\n"),
   },

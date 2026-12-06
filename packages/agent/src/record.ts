@@ -45,6 +45,17 @@ export function redactVerdict(
   };
 }
 
+export function redactAgentConfig(
+  config: AgentResult["config"],
+  redact: (text: string) => string,
+) {
+  if (!config.retrieval) return config;
+  return {
+    ...config,
+    retrieval: { ...config.retrieval, corpus: redact(config.retrieval.corpus) },
+  };
+}
+
 export function agentRunMeta(
   result: AgentResult,
   meta: { namespace: string; model: string; issueUrl?: string },
@@ -62,7 +73,7 @@ export function agentRunMeta(
     modelCalls: result.modelCalls,
     cachedCalls: result.cachedCalls,
     config: {
-      ...result.config,
+      ...redactAgentConfig(result.config, redact),
       ...(meta.issueUrl && { issueUrl: redact(meta.issueUrl) }),
     },
   };

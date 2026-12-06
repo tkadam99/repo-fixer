@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { createToolbox } from "@repo-fixer/tools";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { createMcpToolbox } from "../src/mcp-tools.js";
+import { withRetrievalTool } from "../src/retrieval-tool.js";
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -165,6 +166,12 @@ test("forwards only allowlisted environment values and closes the child process"
     null,
     process.platform === "win32" ? "" : null,
   ]);
+  const search = vi.fn().mockResolvedValue([]);
+  const withRetrieval = withRetrievalTool(active, { search, close: vi.fn() });
+  expect(withRetrieval.definitions.at(-1)?.name).toBe("retrieve_code");
+  expect(await withRetrieval.execute(call("retrieve_code", { query: "find value" })))
+    .toEqual({ content: "No matching code chunks.", isError: false });
+  expect(search).toHaveBeenCalledExactlyOnceWith("find value", 5);
   expect(() => process.kill(pid, 0)).not.toThrow();
   await active.close();
   await active.close();
