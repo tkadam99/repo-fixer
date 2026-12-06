@@ -6,6 +6,8 @@ export const experiments: Readonly<Record<string, Experiment>> = Object.freeze({
   "exp-warn": { label: "v1 + round warning", group: "experiments" },
   "exp-v2": { label: "v2 prompt", group: "experiments" },
   "exp-runtests": { label: "v3 + run_tests", group: "experiments" },
+  "exp-retrieval": { label: "v3 + run_tests + retrieve_code", group: "experiments" },
+  "exp-retrieval-prompt": { label: "v4 + run_tests + retrieve_code", group: "experiments" },
   "exp-mcp": { label: "v3 + run_tests via MCP, 12 rounds", group: "experiments" },
   "exp-mcp-retry": {
     label: "MCP retry",

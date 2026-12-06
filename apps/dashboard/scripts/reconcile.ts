@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { loadEnvFile } from "node:process";
-import { closeDashboardPool } from "../src/data/db";
+import { closeDashboardPool, readOnly } from "../src/data/db";
 import { experimentResults } from "../src/data/runs";
 
 const tolerance = 0.1;
@@ -55,6 +55,12 @@ async function reconcile() {
   resolution("exp-runtests", 8, 9);
   rounds("exp-runtests", 10.1);
   tokens("exp-runtests", 17.1);
+  resolution("exp-retrieval", 8, 9);
+  rounds("exp-retrieval", 9.4);
+  tokens("exp-retrieval", 17.144);
+  resolution("exp-retrieval-prompt", 9, 9);
+  rounds("exp-retrieval-prompt", 9.1);
+  tokens("exp-retrieval-prompt", 16.532);
   resolution("exp-mcp", 7, 9, true);
   resolution("exp-mcp", 8, 9);
   rounds("exp-mcp", 10.1);
@@ -65,6 +71,27 @@ async function reconcile() {
   count("heldout-final", "infrastructureErrors", "infrastructure errors", 1);
   count("exp-r20", "runCount", "runs", 1);
   resolution("exp-r20", 1, 1);
+
+  const expectedCalls = { "exp-retrieval": 1, "exp-retrieval-prompt": 9 };
+  const { data: callCounts } = await readOnly(async (client) => {
+    const { rows } = await client.query<{ namespace: string; total: number; called: number }>(
+      `SELECT r.namespace, count(*)::int AS total,
+              (count(*) FILTER (WHERE EXISTS (
+                SELECT 1 FROM steps s
+                WHERE s.run_id = r.id AND s.tool_calls @> $2::jsonb
+              )))::int AS called
+       FROM runs r
+       WHERE r.namespace = ANY($1::text[]) AND r.status NOT IN ('queued', 'running')
+       GROUP BY r.namespace`,
+      [Object.keys(expectedCalls), JSON.stringify([{ name: "retrieve_code" }])],
+    );
+    return new Map(rows.map((row) => [row.namespace, row]));
+  });
+  for (const [namespace, expected] of Object.entries(expectedCalls)) {
+    const row = callCounts.get(namespace);
+    check(row?.called === expected && row?.total === 9,
+      `${namespace} runs calling retrieve_code: ${row?.called ?? "missing"}/${row?.total ?? "missing"} (expected ${expected}/9)`);
+  }
 }
 
 try {

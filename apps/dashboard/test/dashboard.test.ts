@@ -164,6 +164,9 @@ describe("runs query", () => {
       group: "all", sort: "rounds", dir: "asc", page: 99, split: "heldout", outcome: "infrastructure_error",
     });
     expect(parseComparison({ a: "unknown", b: "exp-mcp" })).toEqual({ a: "baseline-v1", b: "exp-mcp" });
+    expect(parseComparison({ a: "exp-retrieval", b: "exp-retrieval-prompt" })).toEqual({
+      a: "exp-retrieval", b: "exp-retrieval-prompt",
+    });
   });
 
   it("paginates 50 at a time, breaks sort ties by newest then id, and clamps out-of-range pages", () => {
