@@ -20,6 +20,33 @@ export interface SearchDatabase {
   ): Promise<{ rows: Row[] }>;
 }
 
+export const rankedCandidateLimit = 50;
+
+export function sourceOnlyChunks<Hit extends { path: string }>(
+  hits: Hit[],
+): Hit[] {
+  return hits.filter(({ path }) => !path.split("/").includes("tests"));
+}
+
+export async function rankIndexedChunks(
+  db: SearchDatabase,
+  vector: string,
+  corpus: string,
+  chunker: Chunker["name"],
+  repos: readonly string[],
+): Promise<SearchHit[]> {
+  const { rows } = await db.query<SearchHit>(
+    `SELECT repo, path, start_line, end_line, symbol, kind, content,
+                  embedding <=> $1::vector AS distance
+           FROM public.code_chunks
+           WHERE corpus = $2 AND chunker = $3 AND repo = ANY($4::text[])
+           ORDER BY embedding <=> $1::vector, id
+           LIMIT $5`,
+    [vector, corpus, chunker, repos, rankedCandidateLimit],
+  );
+  return rows;
+}
+
 interface SearchOptions {
   corpus: string;
   chunker: Chunker["name"];

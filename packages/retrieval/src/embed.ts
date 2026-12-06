@@ -11,19 +11,42 @@ export class EmbeddingError extends Error {}
 
 let defaultExtractor: Promise<Extractor> | undefined;
 
+async function loadEmbeddingModel() {
+  try {
+    const { pipeline } = await import("@huggingface/transformers");
+    const pipelineModel = await pipeline("feature-extraction", EMBEDDING_MODEL, {
+      device: "cpu",
+    });
+    const extract: Extractor = async (texts, options) =>
+      (await pipelineModel(texts, options)).tolist();
+    return { extract, close: () => pipelineModel.dispose() };
+  } catch {
+    throw new EmbeddingError("Could not load the embedding model.");
+  }
+}
+
 function getExtractor(): Promise<Extractor> {
-  return (defaultExtractor ??= import("@huggingface/transformers")
-    .then(async ({ pipeline }): Promise<Extractor> => {
-      const extract = await pipeline("feature-extraction", EMBEDDING_MODEL, {
-        device: "cpu",
-      });
-      return async (texts: string[], options: ExtractionOptions) =>
-        (await extract(texts, options)).tolist();
-    })
+  return (defaultExtractor ??= loadEmbeddingModel()
+    .then(({ extract }) => extract)
     .catch(() => {
       defaultExtractor = undefined;
       throw new EmbeddingError("Could not load the embedding model.");
     }));
+}
+
+export function createEmbeddingSession(load = loadEmbeddingModel) {
+  let model: ReturnType<typeof loadEmbeddingModel> | undefined;
+  return {
+    async embed(texts: string[]) {
+      const { extract } = await (model ??= load());
+      return embedTexts(texts, { extractor: extract });
+    },
+    async close() {
+      // Loading errors have already been reported by embed().
+      const loaded = await model?.catch(() => undefined);
+      await loaded?.close();
+    },
+  };
 }
 
 export function checkedVector(value: unknown): number[] {

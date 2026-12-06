@@ -9,6 +9,8 @@ export { EMBEDDING_DIMS, EMBEDDING_MODEL, embedTexts } from "./embed.js";
 export { walkSourceFiles } from "./files.js";
 export { naiveChunker } from "./naive.js";
 export { astChunker } from "./ast.js";
+export { openRepoRetrieval } from "./session.js";
+export type { RepoRetrievalOptions, RepoRetriever } from "./session.js";
 
 export interface IndexClient {
   query(sql: string, values?: unknown[]): Promise<unknown>;

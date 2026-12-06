@@ -16,10 +16,14 @@ import type { Gold } from "./gold.js";
 import { IndexError, vectorString } from "./index.js";
 import { DEFAULT_OVERLAP_CHARS, DEFAULT_WINDOW_CHARS } from "./naive.js";
 import type { SearchDatabase, SearchHit } from "./search.js";
+import {
+  rankIndexedChunks,
+  rankedCandidateLimit,
+  sourceOnlyChunks,
+} from "./search.js";
 import type { Chunker } from "./types.js";
 
 const maxQueryChars = 2_000;
-const rankedLimit = 50;
 const scopes = ["within-repo", "all-repos"] as const;
 const filters = ["all-files", "source-only"] as const;
 export const DEFAULT_RANKERS = ["embedding", "bm25"] as const;
@@ -124,7 +128,7 @@ export function scoreRanking(
   const candidates =
     filter === "all-files"
       ? ranked
-      : ranked.filter(({ path }) => !path.split("/").includes("tests"));
+      : sourceOnlyChunks(ranked);
   const firstLineHit = candidates.findIndex((hit) => matchesLines(task, hit));
   const firstFileHit = candidates.findIndex((hit) => matchesFile(task, hit));
   const firstHit = missingGoldFiles.length ? -1 : firstLineHit;
@@ -350,23 +354,15 @@ export async function evaluateCorpus({
         for (const scope of scopes) {
           const ranked =
             keywords ??
-            (
-              await db.query<SearchHit>(
-                `SELECT repo, path, start_line, end_line, symbol, kind, content,
-                  embedding <=> $1::vector AS distance
-           FROM public.code_chunks
-           WHERE corpus = $2 AND chunker = $3 AND repo = ANY($4::text[])
-           ORDER BY embedding <=> $1::vector, id
-           LIMIT $5`,
-                [
-                  vector,
-                  corpus,
-                  chunker,
-                  scope === "within-repo" ? [task.id] : allRepoIds.get(chunker),
-                  rankedLimit,
-                ],
-              )
-            ).rows;
+            (await rankIndexedChunks(
+              db,
+              vector ?? "",
+              corpus,
+              chunker,
+              scope === "within-repo"
+                ? [task.id]
+                : (allRepoIds.get(chunker) ?? ids),
+            ));
           const scoped =
             keywords && scope === "within-repo"
               ? ranked.filter(({ repo }) => repo === task.id)
@@ -408,7 +404,7 @@ export async function evaluateCorpus({
         astFallback: DEFAULT_OVERLAP_CHARS,
       },
       maxQueryChars,
-      rankedLimit,
+      rankedLimit: rankedCandidateLimit,
       chunksPerChunker,
       reposPerChunker: Object.fromEntries(
         [...allRepoIds].map(([chunker, repos]) => [chunker, repos.length]),
