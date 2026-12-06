@@ -27,7 +27,21 @@ Only `py-002` was rerun with 20 rounds. It resolved in 17 rounds. The other eigh
 
 **3/3 resolved** with v3, `run_tests`, and a 20-round cap. The first `py-012` attempt stopped with a model API error (`llm_error`) after 3 rounds. The task resolved on one retry with identical settings. Both attempts are stored in Postgres.
 
-The only setup that improved the dev score enabled test feedback with `run_tests` and added a prompt line telling the agent to use it. It resolved `py-003`, where the agent had previously tried to patch the wrong function. The prompt-only variant showed no measurable gain. The round warning also showed none, but 77 of its 79 rounds replayed from the cache, so it was a weak test. `py-002` hit the 12-round cap after spending its first eight rounds searching and listing files, including repeated discovery.
+In the dev comparisons above, the only setup that improved the dev score enabled test feedback with `run_tests` and added a prompt line telling the agent to use it. It resolved `py-003`, where the agent had previously tried to patch the wrong function. The prompt-only variant showed no measurable gain. The round warning also showed none, but 77 of its 79 rounds replayed from the cache, so it was a weak test. `py-002` hit the 12-round cap after spending its first eight rounds searching and listing files, including repeated discovery.
+
+### Retrieval in the agent (dev, n=9)
+
+All arms used `gemini-3.5-flash-lite`, `run_tests`, a 12-round cap, and one run per dev task.
+
+| Setup | Resolved | Avg. rounds | Avg. tokens per run (input + output) | Runs that called `retrieve_code` |
+| --- | ---: | ---: | ---: | --- |
+| No retrieval (v3, `exp-runtests`) | 8/9 | 10.1 | 17,072 | n/a |
+| Tool available (v3, `exp-retrieval`) | 8/9 | 9.4 | 17,144 | 1 of 9 (a replayed run) |
+| Retrieval-first (v4, `exp-retrieval-prompt`) | 9/9 | 9.1 | 16,532 | 9 of 9 |
+
+None of the 8 independent v3 runs used the available tool. With the v4 instruction, every run called it once at round 1. I treat 9/9 against 8/9 as a one-task difference within run-to-run noise. The extra resolved task was `py-002`. It hit the cap in the earlier 12-round runs and resolved in 10 rounds with v4, a suggestive result from one run.
+
+The average-round differences fit within the 1 to 2 round gaps seen between runs that did not use the tool. The token differences also come from single runs per task, so their variance is unknown. Under the rule set before the experiment, I kept the final setup without retrieval and skipped a retrieval run on held-out. The existing held-out 3/3 stands.
 
 ## Limits
 
@@ -104,9 +118,11 @@ The `run-all` check verifies that the empty patch fails the target and the refer
 
 ## Code retrieval (offline evaluation)
 
-The retrieval package indexes source code and ranks chunks for a query. It compares naive windows with Python AST chunks and compares embedding search with BM25 keyword search. The offline evaluation asks whether the search ranks the code touched by a reference fix near the top. Agent integration is planned.
+The retrieval package indexes source code and ranks chunks for a query. It compares naive windows with Python AST chunks and compares embedding search with BM25 keyword search. The offline evaluation asks whether the search ranks the code touched by a reference fix near the top.
 
-The `pooled` corpus combines the 12 benchmark repos with three local distractor repos containing 7,585 nonblank Python lines. The naive index contains 412 chunks (69 benchmark and 343 distractor chunks). The AST index contains 920 chunks in the pool and 293 in the benchmark-only index. There were no missing gold files across 192 detail rows and none of the 12 queries was truncated. The test run on 2026-12-05 recorded 592 passing tests and 1 skipped across 29 files.
+The agent can use the index through the opt-in `retrieve_code` tool. Add `--retrieval` to `agent run` or `agent run-dev` to enable it, with `--retrieval-chunker` and `--retrieval-corpus` available to override the AST and benchmark defaults. The dev comparison used AST embeddings, excluded `tests/`, searched only the task's own repo, and capped retrieval at 6 calls per run.
+
+The `pooled` corpus combines the 12 benchmark repos with three local distractor repos containing 7,585 nonblank Python lines. The naive index contains 412 chunks (69 benchmark and 343 distractor chunks). The AST index contains 920 chunks in the pool and 293 in the benchmark-only index. There were no missing gold files across 192 detail rows and none of the 12 queries was truncated.
 
 `Xenova/all-MiniLM-L6-v2` runs on CPU through `@huggingface/transformers` 3.8.1 and produces 384-dimensional embeddings stored in pgvector on PostgreSQL 16 with an HNSW cosine index. The original plan was to prefix AST chunks with the path and signature. Both chunkers embed source text alone so the comparison uses the same input format. Python AST parsing uses `web-tree-sitter` and `tree-sitter-wasms`. JavaScript, TypeScript, and files with syntax errors use naive windows of up to 1,200 characters with 200 characters of overlap.
 
@@ -147,9 +163,14 @@ See the [retrieval package guide](packages/retrieval/README.md) for commands and
 
 ### Retrieval limits
 
+- The tool searches original indexed code. Edits made during the run are outside that index.
+- The tool stays in the agent process, including in MCP mode. The published MCP server excludes it because it requires Postgres and a local model.
 - The comparison used 12 queries, three distractor repos, Python only, one embedding model, my untuned BM25 implementation, and one run per setup.
-- It measures whether retrieval returns the right code. Agent fix rates still need to be measured.
-- Held-out tasks appear in this offline evaluation. I will choose the agent's retrieval setup from dev results only.
+- The offline evaluation measures whether search returns the right code. It uses issue-length queries, while the agent writes short queries.
+- The dev baseline was an earlier recorded run. Each arm has one run per task, which gives no estimate of variance.
+- I added the v4 instruction after seeing that v3 left the tool unused in the independent runs. The retrieval-first arm changes both the tool and the instruction relative to the baseline, so it cannot isolate their effects.
+- In `exp-retrieval`, all 12 rounds of `py-002` replayed from `smoke-retrieval`, and `py-001` replayed its first 3 rounds from the same namespace. Both `exp-retrieval` rows count toward the 8/9 result. Only the original runs in `smoke-retrieval` are excluded.
+- These are small repos where the agent can already find files in a few rounds.
 
 ## Agent and sandbox safety
 
@@ -278,7 +299,6 @@ A real run: the agent read [issue #1](https://github.com/tkadam99/repo-fixer-dem
 ## Roadmap (planned)
 
 - A few unseen, harder benchmark tasks, kept private until evaluated
-- Connect retrieval to the agent as a tool and compare resolve rate with and without it on dev, then once on held-out.
 - CI gate (deterministic checks first)
 
 ## What I would do differently
@@ -289,3 +309,5 @@ A real run: the agent read [issue #1](https://github.com/tkadam99/repo-fixer-dem
 - Set the round budget before measuring the final configuration and apply it consistently across tasks.
 - Add `run_tests` and its prompt line as separate experiments, and check how much of a cached experiment can differ from the baseline before reading its result.
 - Hand-label more retrieval queries than the 12 used here.
+- Rerun the baseline on the same day as the new arm and repeat runs.
+- Test retrieval on tasks where finding the right file is hard.
