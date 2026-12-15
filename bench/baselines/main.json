@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "createdAt": "2026-12-15T04:46:27.063Z",
+  "commit": "bd93c9c84ad61ca28bd587620df34e34726a809c",
+  "settings": {
+    "model": "gemini-3.5-flash-lite",
+    "prompt": "v3",
+    "runTests": true,
+    "tools": "direct",
+    "maxRounds": 15,
+    "taskIds": [
+      "py-001-pagination",
+      "py-003-null-email",
+      "py-005-shared-default",
+      "py-007-username-regex",
+      "py-011-free-shipping"
+    ]
+  },
+  "tasks": {
+    "py-001-pagination": {
+      "resolved": true,
+      "stopReason": "submitted",
+      "failure": null,
+      "rounds": 10,
+      "tokensIn": 17440,
+      "tokensOut": 264,
+      "modelCalls": 0,
+      "cachedCalls": 10,
+      "inconclusive": false,
+      "attempts": 1
+    },
+    "py-003-null-email": {
+      "resolved": true,
+      "stopReason": "submitted",
+      "failure": null,
+      "rounds": 11,
+      "tokensIn": 23889,
+      "tokensOut": 332,
+      "modelCalls": 0,
+      "cachedCalls": 11,
+      "inconclusive": false,
+      "attempts": 1
+    },
+    "py-005-shared-default": {
+      "resolved": true,
+      "stopReason": "submitted",
+      "failure": null,
+      "rounds": 9,
+      "tokensIn": 14763,
+      "tokensOut": 314,
+      "modelCalls": 0,
+      "cachedCalls": 9,
+      "inconclusive": false,
+      "attempts": 1
+    },
+    "py-007-username-regex": {
+      "resolved": true,
+      "stopReason": "submitted",
+      "failure": null,
+      "rounds": 9,
+      "tokensIn": 16002,
+      "tokensOut": 276,
+      "modelCalls": 0,
+      "cachedCalls": 9,
+      "inconclusive": false,
+      "attempts": 1
+    },
+    "py-011-free-shipping": {
+      "resolved": true,
+      "stopReason": "submitted",
+      "failure": null,
+      "rounds": 10,
+      "tokensIn": 16069,
+      "tokensOut": 326,
+      "modelCalls": 0,
+      "cachedCalls": 10,
+      "inconclusive": false,
+      "attempts": 1
+    }
+  }
+}
