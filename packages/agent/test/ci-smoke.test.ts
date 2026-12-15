@@ -15,6 +15,7 @@ const { main } = (await import(scriptPath)) as {
     spawnProcess: SpawnProcess;
     stderr: (line: string) => void;
     env: NodeJS.ProcessEnv;
+    envPath?: string;
   }): Promise<number>;
 };
 
@@ -68,7 +69,8 @@ function fixture(agent: (id: string) => Promise<Awaited<ReturnType<SpawnProcess>
     command === "git" ? { code: 0, stdout: hash + "\n" } : agent(args[3]),
   );
   const env = { LLM_MODEL: "example-model", LLM_API_KEY: apiKey, LLM_BASE_URL: baseUrl };
-  const run = () => main(["--out", output], { root, spawnProcess, stderr, env });
+  const run = (options: { env?: NodeJS.ProcessEnv; envPath?: string } = {}) =>
+    main(["--out", output], { root, spawnProcess, stderr, env, ...options });
   const read = async () => JSON.parse(await readFile(join(root, output), "utf8"));
   return { run, read, spawnProcess, stderr };
 }
@@ -159,4 +161,40 @@ test("keeps secrets and extra child fields out of the output and progress", asyn
   expect(written).not.toContain('"extra"');
   expect(written).not.toContain("\r");
   expect(written.endsWith("\n")).toBe(true);
+});
+
+test("prefers the environment model over the repository .env model", async () => {
+  await writeFile(join(root, ".env"), "LLM_MODEL=file-model\n", "utf8");
+  const { run, read } = fixture();
+  expect(await run({ env: { LLM_MODEL: "env-model" } })).toBe(0);
+  expect((await read()).settings.model).toBe("env-model");
+});
+
+test("reads only the model when it is unset in the environment", async () => {
+  await writeFile(join(root, ".env"), `LLM_MODEL=file-model\nLLM_API_KEY=${apiKey}\n`, "utf8");
+  const { run, read } = fixture();
+  expect(await run({ env: {} })).toBe(0);
+  expect((await read()).settings.model).toBe("file-model");
+  expect(await readFile(join(root, output), "utf8")).not.toContain(apiKey);
+});
+
+test.each(["'", '"'])("handles %s quotes, whitespace, and comments in an injected env file", async (quote) => {
+  const envPath = join(root, "model.env");
+  await writeFile(envPath, [
+    "# LLM_MODEL=ignored",
+    `  LLM_MODEL = ${quote}  file#model  ${quote}  # comment`,
+    "",
+  ].join("\n"), "utf8");
+  const { run, read } = fixture();
+  expect(await run({ env: { LLM_MODEL: "" }, envPath })).toBe(0);
+  expect((await read()).settings.model).toBe("file#model");
+});
+
+test("records null and warns once when the env file and model are missing", async () => {
+  const { run, read, stderr } = fixture();
+  expect(await run({ env: {} })).toBe(0);
+  expect((await read()).settings.model).toBeNull();
+  expect(stderr.mock.calls.filter(([line]) => line.startsWith("Warning"))).toEqual([
+    ["Warning: the model is unknown."],
+  ]);
 });

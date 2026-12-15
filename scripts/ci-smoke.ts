@@ -125,6 +125,25 @@ async function outputExists(path: string): Promise<boolean> {
   }
 }
 
+async function readModel(env: NodeJS.ProcessEnv, envPath: string): Promise<string | null> {
+  const configured = env.LLM_MODEL?.trim();
+  if (configured) return configured;
+
+  let contents: string;
+  try {
+    contents = await readFile(envPath, "utf8");
+  } catch {
+    return null;
+  }
+
+  const modelLine = /^[ \t]*(?:export[ \t]+)?LLM_MODEL[ \t]*=[ \t]*(?:"([^"\r\n]*)"|'([^'\r\n]*)'|([^#'"\r\n]*))[ \t]*(?:#[^\r\n]*)?\r?$/gm;
+  let model: string | null = null;
+  for (const [, doubleQuoted, singleQuoted, unquoted] of contents.matchAll(modelLine)) {
+    model = (doubleQuoted ?? singleQuoted ?? unquoted).trim() || null;
+  }
+  return model;
+}
+
 type TaskResult = typeof missingSummary & { attempts: number; inconclusive: boolean };
 
 export async function main(
@@ -133,11 +152,13 @@ export async function main(
     root = process.cwd(),
     spawnProcess = runProcess,
     env = process.env,
+    envPath = join(root, ".env"),
     stderr = (line: string) => process.stderr.write(`${line}\n`),
   }: {
     root?: string;
     spawnProcess?: SpawnProcess;
     env?: NodeJS.ProcessEnv;
+    envPath?: string;
     stderr?: (line: string) => void;
   } = {},
 ): Promise<number> {
@@ -197,10 +218,11 @@ export async function main(
   const git = await spawnProcess("git", ["rev-parse", "HEAD"], root).catch(() => undefined);
   const hash = git?.stdout.trim();
   const commit = git?.code === 0 && hash && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(hash) ? hash : null;
-  const model = env.LLM_MODEL ?? null;
+  const model = await readModel(env, envPath);
   const safeModel = [env.LLM_API_KEY, env.LLM_BASE_URL].some(
     (secret) => secret && model?.includes(secret),
   ) ? null : model;
+  if (safeModel === null) stderr("Warning: the model is unknown.");
   try {
     await mkdir(dirname(output), { recursive: true });
     const results = {
