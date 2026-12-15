@@ -1,0 +1,162 @@
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+// Vitest loads the source. The scripts project type-checks it outside the agent rootDir.
+const scriptPath = "../../../scripts/ci-smoke.js";
+type SpawnProcess = (command: string, args: string[], cwd: string) => Promise<{
+  code: number | null;
+  stdout: string;
+}>;
+const { main } = (await import(scriptPath)) as {
+  main(args: string[], deps: {
+    root: string;
+    spawnProcess: SpawnProcess;
+    stderr: (line: string) => void;
+    env: NodeJS.ProcessEnv;
+  }): Promise<number>;
+};
+
+const taskIds = [
+  "py-001-pagination", "py-003-null-email", "py-005-shared-default",
+  "py-007-username-regex", "py-011-free-shipping",
+];
+const settings = { prompt: "v3", runTests: true, tools: "direct", maxRounds: 15 };
+const output = "results/smoke.json";
+const hash = "a".repeat(40);
+const apiKey = "private-example-secret";
+const baseUrl = "https://private.invalid/v1";
+let root: string;
+
+async function writeJson(path: string, value: unknown) {
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, JSON.stringify(value) + "\n", "utf8");
+}
+
+async function writeTask(id: string, split: string) {
+  await writeJson(join(root, "bench", "tasks", id, "task.json"), { id, split });
+}
+
+async function writeManifest(ids: string[]) {
+  await writeJson(join(root, "bench", "smoke.json"), { schemaVersion: 1, taskIds: ids, settings });
+}
+
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), "repo-fixer-ci-smoke-"));
+  await writeManifest(taskIds);
+  await Promise.all(taskIds.map((id) => writeTask(id, "dev")));
+});
+
+afterEach(async () => {
+  await rm(root, { recursive: true, force: true });
+});
+
+function reply(id: string, overrides: Record<string, unknown> = {}) {
+  return JSON.stringify({
+    taskId: id, resolved: true, stopReason: "submitted", failure: null,
+    rounds: 4, tokensIn: 100, tokensOut: 20, modelCalls: 2, cachedCalls: 2,
+    ...overrides,
+  }) + "\n";
+}
+
+function fixture(agent: (id: string) => Promise<Awaited<ReturnType<SpawnProcess>>> = async (id) => ({
+  code: 0, stdout: reply(id),
+})) {
+  const stderr = vi.fn<(line: string) => void>();
+  const spawnProcess = vi.fn<SpawnProcess>(async (command, args) =>
+    command === "git" ? { code: 0, stdout: hash + "\n" } : agent(args[3]),
+  );
+  const env = { LLM_MODEL: "example-model", LLM_API_KEY: apiKey, LLM_BASE_URL: baseUrl };
+  const run = () => main(["--out", output], { root, spawnProcess, stderr, env });
+  const read = async () => JSON.parse(await readFile(join(root, output), "utf8"));
+  return { run, read, spawnProcess, stderr };
+}
+
+test("writes results for every task in manifest order and records the commit", async () => {
+  const { run, read, spawnProcess, stderr } = fixture();
+  expect(await run()).toBe(0);
+  expect(await read()).toEqual({
+    schemaVersion: 1, createdAt: expect.any(String), commit: hash,
+    settings: { model: "example-model", ...settings, taskIds },
+    tasks: Object.fromEntries(taskIds.map((id) => [id, {
+      resolved: true, stopReason: "submitted", failure: null, rounds: 4,
+      tokensIn: 100, tokensOut: 20, modelCalls: 2, cachedCalls: 2,
+      attempts: 1, inconclusive: false,
+    }])),
+  });
+  for (const [index, id] of taskIds.entries()) {
+    expect(spawnProcess).toHaveBeenNthCalledWith(index + 1, process.execPath, [
+      "packages/agent/dist/bin.js", "run", "--task", id, "--prompt", "v3",
+      "--run-tests", "--tools", "direct", "--max-rounds", "15", "--no-db", "--json",
+    ], root);
+  }
+  expect(spawnProcess).toHaveBeenLastCalledWith("git", ["rev-parse", "HEAD"], root);
+  expect(stderr).toHaveBeenCalledTimes(taskIds.length);
+});
+
+test("retries a model error once and keeps the successful attempt", async () => {
+  let failed = false;
+  const { run, read } = fixture(async (id) => {
+    if (id === taskIds[0] && !failed) {
+      failed = true;
+      return { code: 1, stdout: reply(id, { resolved: false, stopReason: "llm_error" }) };
+    }
+    return { code: 0, stdout: reply(id) };
+  });
+  expect(await run()).toBe(0);
+  expect((await read()).tasks[taskIds[0]]).toMatchObject({
+    resolved: true, attempts: 2, inconclusive: false,
+  });
+});
+
+test("marks two infrastructure failures inconclusive and keeps ordinary failures conclusive", async () => {
+  const { run, read } = fixture(async (id) => {
+    if (id === taskIds[0]) return { code: 2, stdout: "" };
+    return { code: 1, stdout: reply(id, { resolved: false, failure: "target_failed" }) };
+  });
+  expect(await run()).toBe(0);
+  const { tasks } = await read();
+  expect(tasks[taskIds[0]]).toMatchObject({ resolved: false, attempts: 2, inconclusive: true });
+  expect(tasks[taskIds[1]]).toMatchObject({
+    resolved: false, failure: "target_failed", attempts: 1, inconclusive: false,
+  });
+});
+
+test.each(["py-004-adjacent-slots", "py-009-average-division", "py-012-stale-stock"])(
+  "rejects held-out task %s before spawning anything",
+  async (id) => {
+    await writeTask(id, "heldout");
+    await writeManifest([...taskIds, id]);
+    const { run, spawnProcess, stderr } = fixture();
+    expect(await run()).toBe(2);
+    expect(stderr).toHaveBeenCalledWith(`Smoke task ${id} must be a dev benchmark task.`);
+    expect(spawnProcess).not.toHaveBeenCalled();
+  },
+);
+
+test("refuses to overwrite an existing output before spawning anything", async () => {
+  const path = join(root, output);
+  await writeJson(path, { existing: true });
+  const { run, spawnProcess, stderr } = fixture();
+  expect(await run()).toBe(2);
+  expect(stderr).toHaveBeenCalledWith("Smoke output file already exists.");
+  expect(spawnProcess).not.toHaveBeenCalled();
+  expect(await readFile(path, "utf8")).toBe('{"existing":true}\n');
+});
+
+test("keeps secrets and extra child fields out of the output and progress", async () => {
+  const { run, stderr } = fixture(async (id) => ({
+    code: 0, stdout: reply(id, { extra: { apiKey, baseUrl } }),
+  }));
+  expect(await run()).toBe(0);
+  const written = await readFile(join(root, output), "utf8");
+  const progress = JSON.stringify(stderr.mock.calls);
+  for (const secret of [apiKey, baseUrl]) {
+    expect(written).not.toContain(secret);
+    expect(progress).not.toContain(secret);
+  }
+  expect(written).not.toContain('"extra"');
+  expect(written).not.toContain("\r");
+  expect(written.endsWith("\n")).toBe(true);
+});

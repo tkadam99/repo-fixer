@@ -329,7 +329,10 @@ export async function main(
     };
     stdout(
       options.json
-        ? JSON.stringify(summary)
+        ? JSON.stringify({
+            ...summary,
+            failure: verdict?.resolved ? null : (verdict?.failure ?? null),
+          })
         : `${summary.taskId} stop=${summary.stopReason} resolved=${summary.resolved} rounds=${summary.rounds} tokens=${summary.tokensIn} in/${summary.tokensOut} out model=${summary.modelCalls} cached=${summary.cachedCalls}${summary.runId ? ` run=${summary.runId}` : ""}`,
     );
     if (

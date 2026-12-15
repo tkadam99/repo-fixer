@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "taskIds": [
+    "py-001-pagination",
+    "py-003-null-email",
+    "py-005-shared-default",
+    "py-007-username-regex",
+    "py-011-free-shipping"
+  ],
+  "settings": {
+    "prompt": "v3",
+    "runTests": true,
+    "tools": "direct",
+    "maxRounds": 15
+  }
+}

@@ -164,6 +164,21 @@ function fixture() {
 
 afterEach(() => vi.unstubAllEnvs());
 
+test.each([
+  { resolved: true, failure: null, exitCode: 0 },
+  { resolved: false, failure: "target_failed" as const, exitCode: 1 },
+])("reports JSON grading failure $failure", async ({ resolved, failure, exitCode }) => {
+  const { deps, stdout } = fixture();
+  deps.runTask.mockImplementationOnce(async (task) => ({
+    ...verdict(task, resolved),
+    failure: failure ?? undefined,
+  }));
+
+  expect(await main(["run", "--task", "a-first", "--no-db", "--json"], deps)).toBe(exitCode);
+  expect(stdout).toHaveLength(1);
+  expect(JSON.parse(stdout[0])).toMatchObject({ resolved, failure });
+});
+
 test("live mode records redacted steps before grading and returns the same run id", async () => {
   const { deps, db, order, stdout } = fixture();
   const secret = "private-example-key";

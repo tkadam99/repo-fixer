@@ -32,6 +32,7 @@
     "worker": "node --env-file=.env apps/worker/dist/bin.js",
     "retrieval": "node packages/retrieval/dist/bin.js",
     "task:patch": "npm run build && tsc -p scripts/tsconfig.json && node scripts/dist/make-reference-patch.js",
+    "ci:smoke": "npm run build --workspace @repo-fixer/core --workspace @repo-fixer/llm --workspace @repo-fixer/tools --workspace @repo-fixer/harness --workspace @repo-fixer/retrieval --workspace @repo-fixer/agent --workspace @tkadam99/repo-fixer-mcp && tsc -p scripts/tsconfig.json && node scripts/dist/ci-smoke.js",
     "db:down": "docker compose down",
     "db:reset": "docker compose down -v && npm run db:up && npm run db:schema",
     "db:schema": "docker exec -i repo-fixer-db psql -v ON_ERROR_STOP=1 -U repo_fixer -d repo_fixer < db/schema.sql",
