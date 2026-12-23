@@ -76,6 +76,30 @@ test("identical results pass with resolution counts and no warnings", async () =
   expect(report).toContain("\nPASS\n");
   expect(report).toContain("Resolved in baseline 1/1 versus new 1/1.");
   expect(report).not.toContain("## Warnings");
+  expect(report).not.toContain("## Attempt notes");
+});
+
+test("reports only new attempt causes and escapes them without changing the verdict", async () => {
+  const baseline = results({ "py-one": { ...resolved, errors: ["Earlier cause"] } });
+  const candidate = results({ "py-one": { ...resolved, errors: ["First | cause", "Second <cause>"] } });
+  const { code, report } = await compare(baseline, candidate);
+  expect(code).toBe(0);
+  expect(report).toContain("## Attempt notes\n\n- py-one: First \\| cause\n- py-one: Second \\<cause\\>");
+  expect(report).not.toContain("Earlier cause");
+  const empty = await compare(baseline, results({ "py-one": { ...resolved, errors: [] } }));
+  expect(empty.report).not.toContain("## Attempt notes");
+});
+
+test.each(["not an array", null, [42], ["one", "two", "three"], ["x".repeat(201)]].map(
+  (errors) => ({ errors }),
+))("rejects malformed attempt causes $errors", async ({ errors }) => {
+  const { code, report, stderr } = await compare(
+    results({ "py-one": resolved }),
+    results({ "py-one": { ...resolved, errors } }),
+  );
+  expect(code).toBe(2);
+  expect(report).toBe("");
+  expect(stderr[0]).toContain("malformed task");
 });
 
 test("a regression gives exit 1 and names the task and changed failure category", async () => {

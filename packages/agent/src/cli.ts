@@ -332,6 +332,9 @@ export async function main(
         ? JSON.stringify({
             ...summary,
             failure: verdict?.resolved ? null : (verdict?.failure ?? null),
+            ...(result?.stopReason === "llm_error" && result.errorMessage !== undefined && {
+              errorMessage: safeLine(result.errorMessage).slice(0, 200),
+            }),
           })
         : `${summary.taskId} stop=${summary.stopReason} resolved=${summary.resolved} rounds=${summary.rounds} tokens=${summary.tokensIn} in/${summary.tokensOut} out model=${summary.modelCalls} cached=${summary.cachedCalls}${summary.runId ? ` run=${summary.runId}` : ""}`,
     );

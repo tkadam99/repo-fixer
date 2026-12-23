@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { lstat, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -99,7 +100,24 @@ const missingSummary = {
   rounds: 0, tokensIn: 0, tokensOut: 0, modelCalls: 0, cachedCalls: 0,
 };
 
-function parseSummary(stdout: string, id: string): typeof missingSummary | undefined {
+function sanitizeCause(text: string, env: NodeJS.ProcessEnv): string {
+  const clean = (value: string) => value
+    .replace(/\p{Cc}/gu, (character) => (/\s/u.test(character) ? " " : ""))
+    .replace(/\s+/g, " ");
+  const secrets = [env.LLM_API_KEY ?? "", env.LLM_BASE_URL ?? ""]
+    .map(clean)
+    .filter((secret) => secret.trim())
+    .sort((left, right) => right.length - left.length);
+  let cause = clean(text);
+  for (const secret of secrets) cause = cause.replaceAll(secret, "[redacted]");
+  return cause.trim().slice(0, 200);
+}
+
+function parseSummary(
+  stdout: string,
+  id: string,
+  env: NodeJS.ProcessEnv,
+): (typeof missingSummary & { errorMessage?: string }) | undefined {
   let value: unknown;
   try {
     value = JSON.parse(stdout);
@@ -112,7 +130,13 @@ function parseSummary(stdout: string, id: string): typeof missingSummary | undef
       (failure !== null && (typeof failure !== "string" || !failures.has(failure))) ||
       !isCount(rounds) || !isCount(tokensIn) || !isCount(tokensOut) ||
       !isCount(modelCalls) || !isCount(cachedCalls)) return undefined;
-  return { resolved, stopReason, failure, rounds, tokensIn, tokensOut, modelCalls, cachedCalls };
+  const errorMessage = stopReason === "llm_error" && typeof value.errorMessage === "string"
+    ? sanitizeCause(value.errorMessage, env)
+    : "";
+  return {
+    resolved, stopReason, failure, rounds, tokensIn, tokensOut, modelCalls, cachedCalls,
+    ...(errorMessage && { errorMessage }),
+  };
 }
 
 async function outputExists(path: string): Promise<boolean> {
@@ -144,7 +168,11 @@ async function readModel(env: NodeJS.ProcessEnv, envPath: string): Promise<strin
   return model;
 }
 
-type TaskResult = typeof missingSummary & { attempts: number; inconclusive: boolean };
+type TaskResult = typeof missingSummary & {
+  attempts: number;
+  inconclusive: boolean;
+  errors?: string[];
+};
 
 export async function main(
   args: string[],
@@ -153,12 +181,16 @@ export async function main(
     spawnProcess = runProcess,
     env = process.env,
     envPath = join(root, ".env"),
+    retryDelayMs,
+    sleep = delay,
     stderr = (line: string) => process.stderr.write(`${line}\n`),
   }: {
     root?: string;
     spawnProcess?: SpawnProcess;
     env?: NodeJS.ProcessEnv;
     envPath?: string;
+    retryDelayMs?: number;
+    sleep?: (milliseconds: number) => Promise<void>;
     stderr?: (line: string) => void;
   } = {},
 ): Promise<number> {
@@ -169,6 +201,19 @@ export async function main(
     output = resolve(root, values.out);
   } catch {
     stderr(usage);
+    return 2;
+  }
+
+  const configuredDelay = env.CI_SMOKE_RETRY_DELAY_MS;
+  const envDelay = configuredDelay === undefined ? 30_000 : Number(configuredDelay);
+  if ((configuredDelay !== undefined && !/^\d+$/.test(configuredDelay.trim())) ||
+      !isCount(envDelay) || envDelay > 300_000) {
+    stderr("CI_SMOKE_RETRY_DELAY_MS must be an integer from 0 to 300000.");
+    return 2;
+  }
+  const waitMs = retryDelayMs ?? envDelay;
+  if (!isCount(waitMs) || waitMs > 300_000) {
+    stderr("Retry delay must be an integer from 0 to 300000 milliseconds.");
     return 2;
   }
 
@@ -201,18 +246,32 @@ export async function main(
       const child = await spawnProcess(process.execPath, agentArgs, root).catch(
         () => undefined,
       );
-      const summary = child && parseSummary(child.stdout, id);
+      const summary = child && parseSummary(child.stdout, id, env);
       const inconclusive =
         !summary ||
         (child?.code !== 0 && child?.code !== 1) ||
         summary.stopReason === "llm_error";
-      return { ...(summary ?? missingSummary), inconclusive };
+      const { errorMessage, ...result } = summary ?? { ...missingSummary, errorMessage: undefined };
+      return { result: { ...result, inconclusive }, errorMessage };
     }
     const first = await attempt();
-    const final = first.inconclusive ? await attempt() : first;
-    tasks[id] = { ...final, attempts: first.inconclusive ? 2 : 1 };
-    const status = final.inconclusive ? "inconclusive" : final.resolved ? "resolved" : "unresolved";
-    stderr(`${id}: ${status} (${tasks[id].attempts} attempt(s))`);
+    const attempts = [first];
+    if (first.result.inconclusive) {
+      const cause = first.errorMessage ? `: ${first.errorMessage}` : "";
+      stderr(`${id}: attempt 1 inconclusive (${first.result.stopReason}${cause}); waiting ${waitMs / 1_000} s before retry`);
+      await sleep(waitMs);
+      attempts.push(await attempt());
+    }
+    const final = attempts[attempts.length - 1];
+    const errors = attempts.flatMap(({ errorMessage }) => errorMessage ? [errorMessage] : []);
+    tasks[id] = {
+      ...final.result,
+      attempts: attempts.length,
+      ...(errors.length > 0 && { errors }),
+    };
+    const status = final.result.inconclusive ? "inconclusive" : final.result.resolved ? "resolved" : "unresolved";
+    const cause = final.result.inconclusive && final.errorMessage ? `: ${final.errorMessage}` : "";
+    stderr(`${id}: ${status} (${attempts.length} attempt(s))${cause}`);
   }
 
   const git = await spawnProcess("git", ["rev-parse", "HEAD"], root).catch(() => undefined);

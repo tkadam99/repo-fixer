@@ -14,6 +14,7 @@ interface TaskResult {
   cachedCalls: number;
   attempts: number;
   inconclusive: boolean;
+  errors?: string[];
 }
 
 interface Results {
@@ -54,7 +55,9 @@ function isTaskResult(value: unknown): value is TaskResult {
     typeof value.stopReason === "string" && isNullableString(value.failure) &&
     isCount(value.rounds) && isCount(value.tokensIn) && isCount(value.tokensOut) &&
     isCount(value.modelCalls) && isCount(value.cachedCalls) &&
-    isCount(value.attempts) && value.attempts > 0 && typeof value.inconclusive === "boolean";
+    isCount(value.attempts) && value.attempts > 0 && typeof value.inconclusive === "boolean" &&
+    (value.errors === undefined || (Array.isArray(value.errors) && value.errors.length <= 2 &&
+      value.errors.every((error: unknown) => typeof error === "string" && error.length <= 200)));
 }
 
 async function loadResults(
@@ -223,6 +226,9 @@ function compare(baseline: Results, candidate: Results, tokenTolerance: number, 
   const exitCode = regression ? 1 : inconclusive ? 3 : 0;
   const verdict = regression ? "FAIL regression" : inconclusive ? "INCONCLUSIVE" : "PASS";
   const resolved = (results: Results) => [...results.tasks.values()].filter((task) => task.resolved).length;
+  const notes = [...candidate.tasks.keys()].sort().flatMap((id) =>
+    (candidate.tasks.get(id)?.errors ?? []).map((cause) => `- ${id}: ${plain(cause)}`),
+  );
   const markdown = [
     "# Smoke comparison",
     "",
@@ -235,6 +241,7 @@ function compare(baseline: Results, candidate: Results, tokenTolerance: number, 
     "| --- | --- | --- | --- | --- | --- | --- |",
     ...rows,
     ...(warnings.length ? ["", "## Warnings", "", ...warnings.map((warning) => `- ${warning}`)] : []),
+    ...(notes.length ? ["", "## Attempt notes", "", ...notes] : []),
     "",
     `Smoke test of ${candidate.tasks.size} tasks with one run each. This is a regression check, not a statistical result.`,
     "",
