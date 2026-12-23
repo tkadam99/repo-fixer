@@ -34,6 +34,10 @@ concurrency:
 jobs:
   smoke:
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    # Write access is for the PR comment only. The job condition excludes fork PRs.
+    permissions:
+      contents: read
+      pull-requests: write
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -102,6 +106,45 @@ jobs:
           if [ -f smoke-out/report.md ]; then
             cat smoke-out/report.md >> "$GITHUB_STEP_SUMMARY"
           fi
+
+      # Update one comment so re-runs do not stack up comments.
+      # A comment failure should not affect the gate result.
+      - name: Comment report on the pull request
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        continue-on-error: true
+        uses: actions/github-script@v8
+        env:
+          JOB_STATUS: ${{ job.status }}
+        with:
+          script: |
+            const marker = "<!-- eval-gate-report -->";
+            const fs = require("node:fs");
+            const reportPath = "smoke-out/report.md";
+            const report = fs.existsSync(reportPath)
+              ? fs.readFileSync(reportPath, "utf8")
+              : `No report was written. The smoke run stopped before the comparison. Job status: ${process.env.JOB_STATUS}.`;
+            const text = report
+              .replace(/^#{1,2} /gm, (heading) => `##${heading}`)
+              .replace(/@(?=[\p{L}\p{Nd}_-])/gu, "@\u200b")
+              .slice(0, 60000);
+
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const head = context.payload.pull_request.head.sha.slice(0, 7);
+            const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
+            const body = [marker, "## Eval gate", text, `Head commit \`${head}\`. [View this run](${runUrl})`].join("\n\n");
+
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner, repo, issue_number, per_page: 100,
+            });
+            const existing = comments.find((comment) =>
+              comment.body?.includes(marker) && comment.user?.login === "github-actions[bot]",
+            );
+            if (existing) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }
 
       - name: Upload smoke output
         if: always()
