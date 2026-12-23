@@ -164,6 +164,26 @@ function fixture() {
 
 afterEach(() => vi.unstubAllEnvs());
 
+test.each(["llm_error", "submitted"] as const)("only includes a redacted JSON cause for llm_error (%s)", async (stopReason) => {
+  const { deps, stdout } = fixture();
+  const secret = "fake-example-provider-key";
+  vi.stubEnv("LLM_API_KEY", secret);
+  deps.runAgent.mockResolvedValueOnce({
+    ...result,
+    stopReason,
+    errorMessage: `Provider refused ${secret} ${"x".repeat(500)}`,
+  });
+  expect(await main(["run", "--task", "a-first", "--no-db", "--json"], deps)).toBe(stopReason === "llm_error" ? 2 : 0);
+  const summary = JSON.parse(stdout[0]);
+  if (stopReason === "llm_error") {
+    expect(summary.errorMessage).toMatch(/^Provider refused \[redacted\]/);
+    expect(summary.errorMessage).toHaveLength(200);
+    expect(stdout[0]).not.toContain(secret);
+  } else {
+    expect(summary).not.toHaveProperty("errorMessage");
+  }
+});
+
 test.each([
   { resolved: true, failure: null, exitCode: 0 },
   { resolved: false, failure: "target_failed" as const, exitCode: 1 },

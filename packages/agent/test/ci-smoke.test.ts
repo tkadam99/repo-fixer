@@ -16,6 +16,8 @@ const { main } = (await import(scriptPath)) as {
     stderr: (line: string) => void;
     env: NodeJS.ProcessEnv;
     envPath?: string;
+    retryDelayMs?: number;
+    sleep?: (milliseconds: number) => Promise<void>;
   }): Promise<number>;
 };
 
@@ -69,14 +71,15 @@ function fixture(agent: (id: string) => Promise<Awaited<ReturnType<SpawnProcess>
     command === "git" ? { code: 0, stdout: hash + "\n" } : agent(args[3]),
   );
   const env = { LLM_MODEL: "example-model", LLM_API_KEY: apiKey, LLM_BASE_URL: baseUrl };
-  const run = (options: { env?: NodeJS.ProcessEnv; envPath?: string } = {}) =>
-    main(["--out", output], { root, spawnProcess, stderr, env, ...options });
+  const sleep = vi.fn<(milliseconds: number) => Promise<void>>().mockResolvedValue(undefined);
+  const run = (options: { env?: NodeJS.ProcessEnv; envPath?: string; retryDelayMs?: number } = {}) =>
+    main(["--out", output], { root, spawnProcess, stderr, env, sleep, ...options });
   const read = async () => JSON.parse(await readFile(join(root, output), "utf8"));
-  return { run, read, spawnProcess, stderr };
+  return { run, read, spawnProcess, stderr, sleep };
 }
 
 test("writes results for every task in manifest order and records the commit", async () => {
-  const { run, read, spawnProcess, stderr } = fixture();
+  const { run, read, spawnProcess, stderr, sleep } = fixture();
   expect(await run()).toBe(0);
   expect(await read()).toEqual({
     schemaVersion: 1, createdAt: expect.any(String), commit: hash,
@@ -95,29 +98,91 @@ test("writes results for every task in manifest order and records the commit", a
   }
   expect(spawnProcess).toHaveBeenLastCalledWith("git", ["rev-parse", "HEAD"], root);
   expect(stderr).toHaveBeenCalledTimes(taskIds.length);
+  expect(sleep).not.toHaveBeenCalled();
 });
 
 test("retries a model error once and keeps the successful attempt", async () => {
   let failed = false;
-  const { run, read } = fixture(async (id) => {
+  const { run, read, spawnProcess, sleep, stderr } = fixture(async (id) => {
     if (id === taskIds[0] && !failed) {
       failed = true;
-      return { code: 1, stdout: reply(id, { resolved: false, stopReason: "llm_error" }) };
+      return {
+        code: 1,
+        stdout: reply(id, {
+          resolved: false,
+          stopReason: "llm_error",
+          errorMessage: `Provider refused\n\t${apiKey} at ${baseUrl}\u0000`,
+        }),
+      };
     }
     return { code: 0, stdout: reply(id) };
   });
-  expect(await run()).toBe(0);
+  expect(await run({ retryDelayMs: 2_000 })).toBe(0);
+  expect(sleep).toHaveBeenCalledExactlyOnceWith(2_000);
+  expect(sleep.mock.invocationCallOrder[0]).toBeGreaterThan(spawnProcess.mock.invocationCallOrder[0]);
+  expect(sleep.mock.invocationCallOrder[0]).toBeLessThan(spawnProcess.mock.invocationCallOrder[1]);
   expect((await read()).tasks[taskIds[0]]).toMatchObject({
     resolved: true, attempts: 2, inconclusive: false,
+    errors: ["Provider refused [redacted] at [redacted]"],
   });
+  expect(stderr).toHaveBeenCalledWith(`${taskIds[0]}: attempt 1 inconclusive (llm_error: Provider refused [redacted] at [redacted]); waiting 2 s before retry`);
+  const outputText = await readFile(join(root, output), "utf8");
+  expect(outputText).not.toContain(apiKey);
+  expect(outputText).not.toContain(baseUrl);
+});
+
+test("records two causes in order and caps the final cause at 200 characters", async () => {
+  const longCause = "x".repeat(500);
+  let tries = 0;
+  const { run, read, sleep, stderr } = fixture(async (id) => {
+    if (id !== taskIds[0]) return { code: 0, stdout: reply(id) };
+    return {
+      code: 2,
+      stdout: reply(id, {
+        resolved: false,
+        stopReason: "llm_error",
+        errorMessage: tries++ === 0 ? "First cause" : longCause,
+      }),
+    };
+  });
+  expect(await run({ env: { LLM_MODEL: "example-model", CI_SMOKE_RETRY_DELAY_MS: "0" } })).toBe(0);
+  expect(sleep).toHaveBeenCalledExactlyOnceWith(0);
+  const task = (await read()).tasks[taskIds[0]];
+  expect(task).toMatchObject({ inconclusive: true, errors: ["First cause", longCause.slice(0, 200)] });
+  expect(task).not.toHaveProperty("errorMessage");
+  expect(stderr).toHaveBeenCalledWith(`${taskIds[0]}: inconclusive (2 attempt(s)): ${longCause.slice(0, 200)}`);
+});
+
+test("ignores errorMessage for other stop reasons and non-string causes", async () => {
+  const { run, read } = fixture(async (id) => id === taskIds[0] ? {
+    code: 2,
+    stdout: reply(id, { resolved: false, stopReason: "llm_error", errorMessage: { text: "ignored" } }),
+  } : {
+    code: 0,
+    stdout: reply(id, { errorMessage: "ignored" }),
+  });
+  expect(await run()).toBe(0);
+  for (const task of Object.values((await read()).tasks)) {
+    expect(task).not.toHaveProperty("errors");
+    expect(task).not.toHaveProperty("errorMessage");
+  }
+});
+
+test.each(["", "-1", "300001", "1.5", "abc"])("rejects retry delay %j before spawning", async (value) => {
+  const { run, spawnProcess, sleep, stderr } = fixture();
+  expect(await run({ env: { CI_SMOKE_RETRY_DELAY_MS: value } })).toBe(2);
+  expect(stderr).toHaveBeenCalledWith("CI_SMOKE_RETRY_DELAY_MS must be an integer from 0 to 300000.");
+  expect(spawnProcess).not.toHaveBeenCalled();
+  expect(sleep).not.toHaveBeenCalled();
 });
 
 test("marks two infrastructure failures inconclusive and keeps ordinary failures conclusive", async () => {
-  const { run, read } = fixture(async (id) => {
+  const { run, read, sleep } = fixture(async (id) => {
     if (id === taskIds[0]) return { code: 2, stdout: "" };
     return { code: 1, stdout: reply(id, { resolved: false, failure: "target_failed" }) };
   });
   expect(await run()).toBe(0);
+  expect(sleep).toHaveBeenCalledExactlyOnceWith(30_000);
   const { tasks } = await read();
   expect(tasks[taskIds[0]]).toMatchObject({ resolved: false, attempts: 2, inconclusive: true });
   expect(tasks[taskIds[1]]).toMatchObject({
