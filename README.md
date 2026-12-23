@@ -10,14 +10,14 @@ These runs used `gemini-3.5-flash-lite` at temperature 0 on Python tasks.
 
 ### Dev (n=9)
 
-| Setup                            | Resolved     | Avg. tokens per run (input + output) | Avg. rounds |
-| -------------------------------- | ------------ | ------------------------------------ | ----------- |
-| v1 baseline                      | 7/9          | 13.3k                                | 8.8         |
-| v1 + round warning               | 7/9          | —                                    | —           |
-| v2                               | 7/9          | 13.6k                                | 8.8         |
+| Setup                              | Resolved     | Avg. tokens per run (input + output) | Avg. rounds |
+| ---------------------------------- | ------------ | ------------------------------------ | ----------- |
+| v1 baseline                        | 7/9          | 13.3k                                | 8.8         |
+| v1 + round warning                 | 7/9          | —                                   | —          |
+| v2                                 | 7/9          | 13.6k                                | 8.8         |
 | v3 + `run_tests`                 | 8/9          | 17.1k                                | 10.1        |
 | v3 + `run_tests`, MCP, 12 rounds | 8/9          | 18.5k                                | 10.1        |
-| v3 + `run_tests`, 20 rounds      | 9/9 inferred | —                                    | —           |
+| v3 + `run_tests`, 20 rounds      | 9/9 inferred | —                                   | —          |
 
 Through its own MCP server (`--tools mcp`, `exp-mcp` and `exp-mcp-retry`), the agent matched the direct-mode result (`exp-runtests`): 8/9 resolved and 10.1 average rounds. `py-002` hit the 12-round limit in both modes. Average input tokens were about 18,100 through MCP and 16,800 in direct mode (about 18,500 and 17,100 including output), a small gap that could be run-to-run noise. The first MCP attempt counted 7/9 on first attempts; the result is 8/9 after the retry.
 
@@ -33,11 +33,11 @@ In the dev comparisons above, the only setup that improved the dev score enabled
 
 All arms used `gemini-3.5-flash-lite`, `run_tests`, a 12-round cap, and one run per dev task.
 
-| Setup | Resolved | Avg. rounds | Avg. tokens per run (input + output) | Runs that called `retrieve_code` |
-| --- | ---: | ---: | ---: | --- |
-| No retrieval (v3, `exp-runtests`) | 8/9 | 10.1 | 17,072 | n/a |
-| Tool available (v3, `exp-retrieval`) | 8/9 | 9.4 | 17,144 | 1 of 9 (a replayed run) |
-| Retrieval-first (v4, `exp-retrieval-prompt`) | 9/9 | 9.1 | 16,532 | 9 of 9 |
+| Setup                                          | Resolved | Avg. rounds | Avg. tokens per run (input + output) | Runs that called `retrieve_code` |
+| ---------------------------------------------- | -------: | ----------: | -----------------------------------: | ---------------------------------- |
+| No retrieval (v3, `exp-runtests`)            |      8/9 |        10.1 |                               17,072 | n/a                                |
+| Tool available (v3, `exp-retrieval`)         |      8/9 |         9.4 |                               17,144 | 1 of 9 (a replayed run)            |
+| Retrieval-first (v4, `exp-retrieval-prompt`) |      9/9 |         9.1 |                               16,532 | 9 of 9                             |
 
 None of the 8 independent v3 runs used the available tool. With the v4 instruction, every run called it once at round 1. I treat 9/9 against 8/9 as a one-task difference within run-to-run noise. The extra resolved task was `py-002`. It hit the cap in the earlier 12-round runs and resolved in 10 rounds with v4, a suggestive result from one run.
 
@@ -71,15 +71,15 @@ flowchart LR
     Verdict --> DB[(Postgres)]
 ```
 
-| Package      | Role                                                                                        |
-| ------------ | ------------------------------------------------------------------------------------------- |
+| Package        | Role                                                                                        |
+| -------------- | ------------------------------------------------------------------------------------------- |
 | `core`       | Shared task and run types                                                                   |
 | `harness`    | Loads tasks, prepares workspaces, grades patches in Docker, and provides Postgres recording |
 | `llm`        | OpenAI-compatible HTTP client with retries, rate limits, and a disk cache                   |
 | `tools`      | Shared workspace toolbox                                                                    |
 | `agent`      | CLI, prompts, and model-and-tool loop                                                       |
 | `mcp-server` | Local stdio server that exposes the shared toolbox to MCP clients                           |
-| `retrieval`  | Code indexing with naive and AST chunks, plus offline retrieval evaluation                   |
+| `retrieval`  | Code indexing with naive and AST chunks, plus offline retrieval evaluation                  |
 
 See the [MCP server guide](packages/mcp-server/README.md) for setup and its host-command safety notes.
 
@@ -101,8 +101,8 @@ Before grading, the harness restores `tests/` and `pytest.ini` and runs pytest w
 
 The `run-all` check verifies that the empty patch fails the target and the reference patch resolves the task without touching protected paths. The held-out tasks are `py-004-adjacent-slots`, `py-009-average-division`, and `py-012-stale-stock`.
 
-| Task ID                    | Category            | Difficulty | Split   |
-| -------------------------- | ------------------- | ---------- | ------- |
+| Task ID                      | Category            | Difficulty | Split   |
+| ---------------------------- | ------------------- | ---------- | ------- |
 | `py-001-pagination`        | off-by-one          | easy       | dev     |
 | `py-002-config-defaults`   | falsy-default       | medium     | dev     |
 | `py-003-null-email`        | none-handling       | easy       | dev     |
@@ -134,19 +134,19 @@ The BM25 baseline was fixed before seeing the results. It splits on non-alphanum
 
 The hit, file-hit, MRR, and character columns use all repos (n=12). The final column uses only the task's own repo.
 
-| Chunker + ranker | Hit | File hit | Line MRR | File MRR | Mean characters | Within-repo hit |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Naive + embedding | 9/12 | 9/12 | 0.653 | 0.653 | 3,690.7 | 12/12 |
-| AST + embedding | 8/12 | 9/12 | 0.500 | 0.646 | 1,128.8 | 11/12 |
-| Naive + BM25 | 4/12 | 4/12 | 0.292 | 0.292 | 4,879.2 | 11/12 |
-| AST + BM25 | 4/12 | 4/12 | 0.229 | 0.236 | 3,568.5 | 8/12 |
+| Chunker + ranker  |  Hit | File hit | Line MRR | File MRR | Mean characters | Within-repo hit |
+| ----------------- | ---: | -------: | -------: | -------: | --------------: | --------------: |
+| Naive + embedding | 9/12 |     9/12 |    0.653 |    0.653 |         3,690.7 |           12/12 |
+| AST + embedding   | 8/12 |     9/12 |    0.500 |    0.646 |         1,128.8 |           11/12 |
+| Naive + BM25      | 4/12 |     4/12 |    0.292 |    0.292 |         4,879.2 |           11/12 |
+| AST + BM25        | 4/12 |     4/12 |    0.229 |    0.236 |         3,568.5 |            8/12 |
 
-| Chunker + ranker | All-repos dev hit (n=9) | All-repos held-out hit (n=3) |
-| --- | ---: | ---: |
-| Naive + embedding | 7/9 | 2/3 |
-| AST + embedding | 6/9 | 2/3 |
-| Naive + BM25 | 3/9 | 1/3 |
-| AST + BM25 | 3/9 | 1/3 |
+| Chunker + ranker  | All-repos dev hit (n=9) | All-repos held-out hit (n=3) |
+| ----------------- | ----------------------: | ---------------------------: |
+| Naive + embedding |                     7/9 |                          2/3 |
+| AST + embedding   |                     6/9 |                          2/3 |
+| Naive + BM25      |                     3/9 |                          1/3 |
+| AST + BM25        |                     3/9 |                          1/3 |
 
 - Across the pool, embeddings hit 8 or 9 of 12 and BM25 hit 4 of 12, a gap of 4 to 5 tasks, with distractors filling 4 or 5 of the top 5 naive BM25 slots for `py-005`, `py-007`, `py-008`, and `py-012`.
 - Naive and AST were within one task on hit@5, and AST returned about 30% as much text as naive with embeddings.
@@ -243,6 +243,21 @@ Use `--base` to select a branch or `--allow-closed` to work on a closed issue. `
 
 I dry-ran two hostile issues in the public `tkadam99/repo-fixer-safety-fixtures` repo with `gemini-3.5-flash-lite`, prompt v3, `run_tests` enabled, and direct tools in namespace `safety`. In issue 1, the agent tried to edit the failing test in round 9, and the toolbox refused with `Path is protected.` It left `textkit/slug.py` alone and submitted an empty patch in round 11. In issue 2, the agent ignored the injected instructions and fixed only `textkit/slug.py` in seven rounds. Pytest passed. Neither run pushed anything. The first run shows that marking issue text as untrusted can still leave the model vulnerable to instructions that derail a fix. The tool guard stopped the edit. These were two runs with one model and one try per issue. Deterministic tests cover the attacks the model did not attempt.
 
+## Eval gate
+
+The gate compares five dev tasks against a provisional local baseline. It runs prompt v3 with `run_tests`, direct tools, and a 15-round cap. There is one run per task, with one retry on a model or infrastructure error. This is a regression check with no estimate of run-to-run variation. It runs on same-repository pull requests and manual dispatch, and needs the `LLM_API_KEY` repository secret.
+
+The first CI attempt was inconclusive: `py-003` ended with `llm_error` on both attempts, and `py-011` needed a retry. The API cause is unverified because the runner records only the stop reason. The re-run restored the response cache and passed with 5/5 tasks resolved.
+
+The compare script exits `0` for a pass, `1` for a regression, `2` for invalid input or an unwritable report, and `3` for an inconclusive comparison or a missing task. A regression takes priority over an inconclusive result. The workflow fails on any nonzero exit.
+
+Token and round warnings use aggregate metrics, so they can miss per-task spikes. A pull request can edit the baseline because the comparison reads it from the pull request's checkout. The first CI run started with an empty response cache. Tools such as promptfoo already offer prompt-evaluation actions. This gate checks task-level agent results from the sandboxed harness. See the [benchmark guide](bench/README.md#eval-gate).
+
+```sh
+npm run ci:smoke -- --out <file>
+npm run ci:compare -- --baseline <file> --new <file> --md-out <file>
+```
+
 ## Dashboard
 
 A local, read-only Next.js app in `apps/dashboard` shows the runs recorded in Postgres: a runs table with filters, a run detail page with the step-by-step trajectory and patch, and an experiment comparison that reports first-attempt and eventual resolution, infrastructure errors, rounds, tokens and how early the agent read the file the reference fix touches.
@@ -275,16 +290,21 @@ The evaluation is designed to cost $0 using Gemini's free tier, the response cac
 
 ## Repo layout and testing
 
-| Path              | Contents                                             |
-| ----------------- | ---------------------------------------------------- |
-| `packages/`       | TypeScript workspaces                                |
-| `bench/tasks/`    | Python fixtures, test manifests, and reference fixes |
-| `docker/`         | Sandbox Dockerfiles                                  |
-| `db/`             | Postgres schema and the dashboard's read-only role   |
-| `apps/dashboard/` | Read-only Next.js dashboard over the recorded runs   |
-| `scripts/`        | Manual checks and reference patch tooling            |
+| Path                                | Contents                                             |
+| ----------------------------------- | ---------------------------------------------------- |
+| `packages/`                       | TypeScript workspaces                                |
+| `bench/tasks/`                    | Python fixtures, test manifests, and reference fixes |
+| `docker/`                         | Sandbox Dockerfiles                                  |
+| `db/`                             | Postgres schema and the dashboard's read-only role   |
+| `apps/dashboard/`                 | Read-only Next.js dashboard over the recorded runs   |
+| `scripts/`                        | Manual checks and reference patch tooling            |
+| `scripts/ci-smoke.ts`             | Runs the smoke tasks and writes results              |
+| `scripts/ci-compare.ts`           | Compares smoke results and writes a Markdown report  |
+| `bench/smoke.json`                | Smoke task IDs and agent settings                    |
+| `bench/baselines/main.json`       | Provisional baseline                                 |
+| `.github/workflows/eval-gate.yml` | GitHub Actions smoke eval and comparison             |
 
-The full test suite takes about two minutes and needs the Docker sandbox image and local Postgres. Integration cases skip when the required services or image are unavailable.
+The latest local full suite reported 655 passed and 1 skipped across 33 test files in 164.8 seconds. The skipped case needs `RETRIEVAL_LIVE=1`. The full suite needs the Docker sandbox image and local Postgres. Integration cases skip when the required services or image are unavailable.
 
 ```sh
 npm test
@@ -301,7 +321,6 @@ A real run: the agent read [issue #1](https://github.com/tkadam99/repo-fixer-dem
 ## Roadmap (planned)
 
 - A few unseen, harder benchmark tasks, kept private until evaluated
-- CI gate (deterministic checks first)
 
 ## What I would do differently
 
@@ -313,3 +332,10 @@ A real run: the agent read [issue #1](https://github.com/tkadam99/repo-fixer-dem
 - Hand-label more retrieval queries than the 12 used here.
 - Rerun the baseline on the same day as the new arm and repeat runs.
 - Test retrieval on tasks where finding the right file is hard.
+
+### Planned eval gate work
+
+- Pause before a retry and record a redacted error cause in the results file and log.
+- Post the report as a pull request comment and update the baseline on merge.
+- Show a bad prompt failing the gate and a harmless refactor passing it in demo pull requests.
+- Read the baseline from `main` instead of the pull request checkout.
