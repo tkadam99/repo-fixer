@@ -1,0 +1,112 @@
+name: Eval gate
+
+on:
+  pull_request:
+    paths:
+      - 'packages/agent/**'
+      # The agent imports from core and ci:smoke builds core, so a core change can alter agent behavior.
+      - 'packages/core/**'
+      - 'packages/llm/**'
+      - 'packages/tools/**'
+      - 'packages/harness/**'
+      # The smoke run does not use retrieval.
+      - 'docker/**'
+      - 'bench/tasks/**'
+      - 'bench/smoke.json'
+      - 'scripts/ci-smoke.ts'
+      - 'scripts/ci-compare.ts'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/eval-gate.yml'
+      - '!packages/**/test/**'
+      - '!**/*.md'
+      # Issue Markdown is agent input, so changes to it still run the gate.
+      - 'bench/tasks/*/issue.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eval-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # Actions are pinned to major tags. Pinning to full commit SHAs would be stricter.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+
+      - name: Build sandbox images
+        run: npm run sandbox:build
+
+      # Actions caches are branch-scoped. A PR can restore caches from its own branch
+      # and its base branch. Prompt or tool output changes alter the request hashes
+      # and miss the cache by design. A cache miss simply means a live call.
+      # The combined actions/cache action saves only when the job succeeds. A
+      # regression would discard live responses and a re-run would spend quota
+      # again, so restore and save are separate. A re-run keeps the same run_id,
+      # so the key includes run_attempt because a cache key cannot be overwritten.
+      - name: Restore response cache
+        uses: actions/cache/restore@v4
+        with:
+          path: cache/llm
+          key: llm-cache-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: llm-cache-${{ runner.os }}-
+
+      - name: Run smoke eval
+        env:
+          # Match the local .env used to generate the baseline. The provider identity,
+          # endpoint, max-token field and model affect request hashes. Rate and cache
+          # settings control how those requests are made and where responses are kept.
+          LLM_PROVIDER: openai-compatible
+          LLM_BASE_URL: https://generativelanguage.googleapis.com/v1beta/openai
+          LLM_MODEL: gemini-3.5-flash-lite
+          LLM_MAX_TOKENS_PARAM: max_tokens
+          LLM_REQUESTS_PER_MINUTE: '10'
+          LLM_REQUESTS_PER_DAY: '400'
+          LLM_CACHE_MODE: readwrite
+          LLM_CACHE_DIR: cache/llm
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+        run: npm run ci:smoke -- --out smoke-out/results.json
+
+      - name: Save response cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: cache/llm
+          key: llm-cache-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      # The baseline comes from the PR's own checkout. A PR could edit
+      # bench/baselines/main.json to hide a regression. This is accepted for a
+      # single-owner repository. The planned change is to read the baseline from main.
+      - name: Compare against the baseline
+        # All nonzero exits fail this step. Inconclusive fails on purpose because
+        # a gate that cannot check should not pass. Re-run the gate in that case.
+        run: npm run ci:compare -- --baseline bench/baselines/main.json --new smoke-out/results.json --md-out smoke-out/report.md
+
+      - name: Append report to job summary
+        if: always()
+        run: |
+          if [ -f smoke-out/report.md ]; then
+            cat smoke-out/report.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload smoke output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-eval
+          path: smoke-out/
+          retention-days: 14
+          if-no-files-found: ignore
