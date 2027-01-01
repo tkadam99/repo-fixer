@@ -306,7 +306,7 @@ The evaluation is designed to cost $0 using Gemini's free tier, the response cac
 | `bench/baselines/main.json`       | Provisional baseline                                 |
 | `.github/workflows/eval-gate.yml` | GitHub Actions smoke eval and comparison             |
 
-The latest local full suite reported 655 passed and 1 skipped across 33 test files in 164.8 seconds. The skipped case needs `RETRIEVAL_LIVE=1`. The full suite needs the Docker sandbox image and local Postgres. Integration cases skip when the required services or image are unavailable.
+The latest local full suite reported 670 passed and 1 skipped across 33 test files in 126.8 seconds. The skipped case needs `RETRIEVAL_LIVE=1`. The full suite needs the Docker sandbox image and local Postgres. Integration cases skip when the required services or image are unavailable.
 
 ```sh
 npm test
