@@ -45,6 +45,24 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Check out the baseline from the base branch
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.base_ref }}
+          path: base-checkout
+          sparse-checkout: bench/baselines
+          persist-credentials: false
+
+      - name: Check that the baseline file exists
+        env:
+          BASELINE_FILE: ${{ github.event_name == 'pull_request' && 'base-checkout/bench/baselines/main.json' || 'bench/baselines/main.json' }}
+        run: |
+          if [ ! -f "$BASELINE_FILE" ]; then
+            echo "Missing eval baseline: $BASELINE_FILE" >&2
+            exit 1
+          fi
+
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -92,13 +110,17 @@ jobs:
           path: cache/llm
           key: llm-cache-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
 
-      # The baseline comes from the PR's own checkout. A PR could edit
-      # bench/baselines/main.json to hide a regression. This is accepted for a
-      # single-owner repository. The planned change is to read the baseline from main.
+      # PR runs read the baseline from the tip of the base branch. Editing the
+      # baseline in a PR cannot hide a regression. Manual runs use the baseline
+      # from the branch they started on. The workflow and compare script still
+      # come from the PR and can be changed there, which is accepted for this
+      # single-owner repository.
       - name: Compare against the baseline
         # All nonzero exits fail this step. Inconclusive fails on purpose because
         # a gate that cannot check should not pass. Re-run the gate in that case.
-        run: npm run ci:compare -- --baseline bench/baselines/main.json --new smoke-out/results.json --md-out smoke-out/report.md
+        env:
+          BASELINE_FILE: ${{ github.event_name == 'pull_request' && 'base-checkout/bench/baselines/main.json' || 'bench/baselines/main.json' }}
+        run: npm run ci:compare -- --baseline "$BASELINE_FILE" --new smoke-out/results.json --md-out smoke-out/report.md
 
       - name: Append report to job summary
         if: always()
