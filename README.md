@@ -245,13 +245,15 @@ I dry-ran two hostile issues in the public `tkadam99/repo-fixer-safety-fixtures`
 
 ## Eval gate
 
-The gate compares five dev tasks against a provisional local baseline. It runs prompt v3 with `run_tests`, direct tools, and a 15-round cap. There is one run per task, with one retry on a model or infrastructure error. This is a regression check with no estimate of run-to-run variation. It runs on same-repository pull requests and manual dispatch, and needs the `LLM_API_KEY` repository secret.
+The gate compares five dev tasks against a provisional local baseline. It runs prompt v3 with `run_tests`, direct tools, and a 15-round cap. There is one run per task, with one retry after a 30 second pause on a model or infrastructure error. The workflow posts the report as one pull request comment and updates it on re-runs. This is a regression check with no estimate of run-to-run variation. It runs on same-repository pull requests and manual dispatch, and needs the `LLM_API_KEY` repository secret.
 
-The first CI attempt was inconclusive: `py-003` ended with `llm_error` on both attempts, and `py-011` needed a retry. The API cause is unverified because the runner records only the stop reason. The re-run restored the response cache and passed with 5/5 tasks resolved.
+The first CI attempt was inconclusive: `py-003` ended with `llm_error` on both attempts, and `py-011` needed a retry. The cause was not recorded at the time. The re-run restored the response cache and passed with 5/5 tasks resolved. The runner now stores a redacted error message for each failed attempt and lists it in the report under Attempt notes. A later run recorded an HTTP 429 on one task, waited 30 seconds, and resolved it on the second attempt.
 
 The compare script exits `0` for a pass, `1` for a regression, `2` for invalid input or an unwritable report, and `3` for an inconclusive comparison or a missing task. A regression takes priority over an inconclusive result. The workflow fails on any nonzero exit.
 
-Token and round warnings use aggregate metrics, so they can miss per-task spikes. A pull request can edit the baseline because the comparison reads it from the pull request's checkout. The first CI run started with an empty response cache. Tools such as promptfoo already offer prompt-evaluation actions. This gate checks task-level agent results from the sandboxed harness. See the [benchmark guide](bench/README.md#eval-gate).
+Token and round warnings use aggregate metrics, so they can miss per-task spikes. On pull requests the baseline is read from the base branch, so a pull request cannot change the baseline it is compared against. The workflow file and compare script still come from the pull request, which I accepted for a single-owner repository. Refreshing the baseline is manual: a reviewed pull request copies a green run's results into bench/baselines/main.json. The first CI run started with an empty response cache. Tools such as promptfoo already offer prompt-evaluation actions. This gate checks task-level agent results from the sandboxed harness. See the [benchmark guide](bench/README.md#eval-gate).
+
+I opened two draft pull requests and closed both without merging. A constant rename in `packages/agent/src/prompts.ts` with identical prompt text passed with 5 of 5 tasks resolved. Changing the `run_tests` prompt line to tell the agent to read one file, submit straight away, and skip tests failed with 4 of 5 tasks resolved. The report marked `py-003-null-email` as a regression. Each task ran once, so the demo shows the gate caught this broken prompt. Its coverage of other changes remains unmeasured. Rounds per task fell from 9 to 11 down to 4 to 5 in the failing run. The token warning alone would have missed it.
 
 ```sh
 npm run ci:smoke -- --out <file>
@@ -335,7 +337,5 @@ A real run: the agent read [issue #1](https://github.com/tkadam99/repo-fixer-dem
 
 ### Planned eval gate work
 
-- Pause before a retry and record a redacted error cause in the results file and log.
-- Post the report as a pull request comment and update the baseline on merge.
-- Show a bad prompt failing the gate and a harmless refactor passing it in demo pull requests.
-- Read the baseline from `main` instead of the pull request checkout.
+- Bump the GitHub Actions to their newest major versions, because the current ones run on Node 24 only through a GitHub override.
+- Flag per-task token spikes, which the current warnings can miss.
