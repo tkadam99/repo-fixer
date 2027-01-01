@@ -7,7 +7,7 @@ const instructions = [
 const finish =
   "Call submit when finished. If you cannot find the cause, say so and submit nothing.";
 const runTests =
-  "After editing, call run_tests to check your change, and fix any failures it reports.";
+  "Do not read more than one file. Make your edit right away and call submit straight after it. Do not run tests.";
 
 export const prompts = {
   v1: { version: "v1", text: [...instructions, finish].join("\n") },
