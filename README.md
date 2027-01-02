@@ -318,7 +318,7 @@ npm run typecheck
 
 A real run: the agent read [issue #1](https://github.com/tkadam99/repo-fixer-demo/issues/1) in a small demo repo and opened [draft PR #2](https://github.com/tkadam99/repo-fixer-demo/pull/2). I reviewed it before opening it.
 
-![Diff the agent proposed in draft PR #2](assets/fix-issue-diff.png)
+![Diff the agent proposed in draft PR <span class=](assets/fix-issue-diff.png)#2#2" />
 
 ## Roadmap (planned)
 
@@ -337,5 +337,4 @@ A real run: the agent read [issue #1](https://github.com/tkadam99/repo-fixer-dem
 
 ### Planned eval gate work
 
-- Bump the GitHub Actions to their newest major versions, because the current ones run on Node 24 only through a GitHub override.
 - Flag per-task token spikes, which the current warnings can miss.
